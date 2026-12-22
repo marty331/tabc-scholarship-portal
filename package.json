@@ -1,0 +1,21 @@
+{
+  "name": "tabc-scholarship-portal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TABC scholarship portal: Google Apps Script, one Google Sheet and email",
+  "license": "MPL-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:live": "node scripts/build.mjs --live",
+    "push:public": "node scripts/build.mjs --push=public",
+    "push:staff": "node scripts/build.mjs --push=staff",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.4.1"
+  }
+}

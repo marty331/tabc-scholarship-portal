@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <?!= include_('Styles') ?>
+</head>
+<body>
+  <? if (isTest) { ?><div class="banner">TEST site. Do not enter real information.</div><? } ?>
+  <main>
+    <h1>TABC scholarship application</h1>
+    <p class="deadline"><strong>Apply by:</strong> <?= data.deadline ?></p>
+
+    <h2>Who can apply</h2>
+    <p class="typed"><?= data.eligibility ?></p>
+
+    <h2>How the award may be used</h2>
+    <p class="typed"><?= data.permittedUses ?></p>
+
+    <h2>Questions</h2>
+    <p>Email <a href="mailto:<?= data.contactEmail ?>"><?= data.contactEmail ?></a>.</p>
+  </main>
+</body>
+</html>
