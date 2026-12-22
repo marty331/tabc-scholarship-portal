@@ -1,0 +1,19 @@
+node_modules/
+dist/
+
+# clasp sign-in and LIVE settings never go in GitHub
+.clasprc.json
+.clasp.json
+clasp/*.live.json
+
+# Staff lists and Sheet exports never go in GitHub
+*.csv
+*.tsv
+*.xls
+*.xlsx
+*.ods
+exports/
+staff-list*
+
+.env
+.DS_Store

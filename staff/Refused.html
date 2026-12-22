@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <?!= include_('Styles') ?>
+</head>
+<body>
+  <? if (isTest) { ?><div class="banner">TEST site. Do not enter real information.</div><? } ?>
+  <main>
+    <h1>You do not have access to this page</h1>
+    <? if (data.email) { ?>
+      <p>You are signed in as <strong><?= data.email ?></strong>, which is not on the TABC admin list.</p>
+    <? } else { ?>
+      <p>Google did not tell us which account you are using.</p>
+    <? } ?>
+    <h2>If you have a club account</h2>
+    <p>Open this page in a browser window where only your club Google account is signed in. A private or
+      incognito window is the quickest way: open one, sign in with your club account, then paste this
+      page's address.</p>
+    <p>If it still does not work, ask a TABC admin to add your club email to the People tab.</p>
+  </main>
+</body>
+</html>

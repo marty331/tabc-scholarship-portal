@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <?!= include_('Styles') ?>
+</head>
+<body>
+  <? if (isTest) { ?><div class="banner">TEST site. Do not enter real information.</div><? } ?>
+  <main>
+    <h1>Scholarship dashboard</h1>
+    <p>Hello, <?= data.email ?>. You are signed in as an admin.</p>
+    <p>The applicant list arrives in Milestone 3.</p>
+  </main>
+</body>
+</html>
