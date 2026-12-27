@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <?!= include_('Styles') ?>
+</head>
+<body>
+  <? if (isTest) { ?><div class="banner">TEST site. Do not enter real information.</div><? } ?>
+  <main id="app" data-token="<?= data.token ?>">
+    <p>Loading your application…</p>
+  </main>
+  <noscript><p class="banner">This page needs JavaScript.</p></noscript>
+  <script>
+    // The server's own word counter, so the live count and the server always agree.
+    const countWords = <?!= countWords_.toString() ?>;
+  </script>
+  <?!= include_('ApplyScript') ?>
+</body>
+</html>

@@ -86,10 +86,37 @@ The milestone is finished when every test passes in TEST. `npm test` checks the 
 - [ ] **1.7** Run `testRoundTrip` in `SampleData`. The log says PASS.
 - [ ] **1.8** Make a copy of the staff project, set `ENV` to `LIVE` in the copy, and run `loadSampleData`. It refuses. Delete the copy afterwards.
 
+## Milestone 2 checklist
+
+Before you start:
+
+1. Run `npm run push:public` and `npm run push:staff`.
+2. In **both** projects, choose **Deploy > Manage deployments > Edit > New version > Deploy**. Until you do, the web address keeps showing the old version.
+3. Check that the public project has the `PUBLIC_URL` Script Property. The emailed links are built from it.
+4. In the staff project, run `loadSampleData` if the People tab has no sample coaches and counselors.
+
+Use only invented information. Emails go to `TEST_INBOX`. Each address gets at most one link every 10 minutes, so use a new one, such as `student2@example.com`, for each fresh start.
+
+- [ ] **2.1** Start with `student1@example.com`. Open the emailed link, fill in page 1 and press **Save and continue**. Close the browser and open the link again. Everything is there.
+- [ ] **2.2** Start again with `student1@example.com`. The Applications tab still has one row for it, with the same ID. Wait 10 minutes first if you want to see a second email.
+- [ ] **2.3** Change one character near the end of the link. The page says "This link does not work".
+- [ ] **2.4** Open the link in two tabs. Change the name in both and press **Save** in both. The second asks you to reload.
+- [ ] **2.5** Leave some answers blank and paste a 501-word essay. Go to the review page and press **Submit**. Every problem is listed, and the status in the Sheet is still `DRAFT`.
+- [ ] **2.6** Answer Yes to the full scholarship question and press **Submit** on the review page. It is blocked, with the reason.
+- [ ] **2.7** On page 2, add Manager for one sport and Athlete for another, then save. Both are in the `participation` column.
+- [ ] **2.8** Fix every problem, then double-click **Submit**. There is one confirmation and one confirmation email. Opening the link again shows the same confirmation.
+- [ ] **2.9** Fill in applications for two new addresses on two devices, and press **Submit** on both at the same moment. There are two records with two IDs.
+- [ ] **2.10** Open one draft in two tabs: page 1 in the first, the review page in the second. In the Settings tab, set `APPLICATIONS_CLOSE` to yesterday, such as `2026-12-25 23:59`. Press **Save** in the first tab and **Submit** in the second. Both are refused. Set the date back afterwards.
+- [ ] **2.11** On the public page, open the browser console. In the menu that says **top**, choose `userHtmlFrame`. Run `google.script.run.setupSheet()`. It says `setupSheet` is not a function.
+
+For 2.10, open both tabs **before** you change the date. A page opened after closing shows no Save or Submit button at all.
+
 ## When something goes wrong
 
 | What you see | What to do |
 |---|---|
+| "Check your email" appears but no email comes | Look at the last rows of the History tab. `EMAIL_FAILED` gives the reason. No new row means the 10-minute wait or the daily limit applied |
+| "Something went wrong" on the public site | Open **Executions** in the public project. The usual cause is a missing `PUBLIC_URL` |
 | Google's error page on the staff site, with more than one account signed in | Open a private window, sign in with only the club account, and paste the address |
 | "Applications are not open" in TEST | Check that every row in the Settings tab has a value, and that today is between the open and close dates |
 | "The staff site is not working right now" | Open **Executions** in the staff project to read the error |

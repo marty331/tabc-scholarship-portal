@@ -23,8 +23,24 @@ The spec does not settle these. Each can be changed.
 | Dates in Settings need a time, such as `2027-02-15 23:59` | Google Sheets treats a date alone as midnight, so the site would close a day early |
 | `active` in People accepts `TRUE` or `Yes`. Blank means not active | The spec does not name the values |
 | `EMAIL_MODE` must match `ENV`, or email stops | Prevents TEST from emailing real people |
-| Extra files: `shared/Page.js`, `shared/Styles.html`, `test/` and `clasp/` | Page helpers, shared styling, local tests and the TEST script IDs |
+| Extra files: `shared/Page.js`, `shared/Styles.html`, `public/ApplyScript.html`, `test/` and `clasp/` | Page helpers, shared styling, local tests and the TEST script IDs |
 | TEST values not given in the spec: cycle `2027`, 50 resume emails a day, contact `scholarships@example.com` | Placeholders only |
+
+### Milestone 2
+
+| Choice | Why |
+|---|---|
+| Answers save only when the student presses Save, Next or Back | The spec says changes happen only when a person presses a button |
+| A draft can hold an essay over 500 words. Submit refuses it | Test 2.5 submits a 501-word essay, so it has to be saved first |
+| `startOrResume` takes the scholarship checkbox as a second value | The server must check every required field |
+| After closing, the Start page still sends links to existing applicants. New addresses get the same reply but no application | The page never reveals who has applied |
+| At the daily email limit, new applications are not created | The student could not receive the link |
+| Students see "submitted" whatever the later status is | A decision such as Not eligible should come from TABC, not from an old link |
+| The signature does not have to match the Name field | The spec says only "typed full name" |
+| `{{summary}}` holds the date, planned school, coach, counselor and private link | Keeps full answers out of email |
+| Limits: student ID 20 characters, college and major 200, essay 10,000 characters. Other scholarships uses `LONG_TEXT_MAX` | The spec gives none |
+| Phone numbers are stored as 10 digits, without punctuation | The spec asks for 10 digits |
+| Starting an application adds a History row. Saving a draft does not | The spec lists status changes, admin edits, emails and awards |
 
 ## Open items
 

@@ -33,8 +33,3 @@ function requireOwner_() {
   if (!active || active !== effective) refuse_('Only the script owner can run this, from the script editor.');
   return active;
 }
-
-/** The active column may be a checkbox, TRUE or Yes. Anything else, blank included, is not active. */
-function isActive_(value) {
-  return ['true', 'yes'].indexOf(String(value).trim().toLowerCase()) >= 0;
-}

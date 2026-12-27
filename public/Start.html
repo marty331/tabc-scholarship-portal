@@ -8,7 +8,11 @@
   <? if (isTest) { ?><div class="banner">TEST site. Do not enter real information.</div><? } ?>
   <main>
     <h1>TABC scholarship application</h1>
-    <p class="deadline"><strong>Apply by:</strong> <?= data.deadline ?></p>
+    <? if (data.open) { ?>
+      <p class="card"><strong>Apply by:</strong> <?= data.deadline ?></p>
+    <? } else { ?>
+      <p class="card"><strong>Applications closed on</strong> <?= data.deadline ?>. You cannot start a new one.</p>
+    <? } ?>
 
     <h2>Who can apply</h2>
     <p class="typed"><?= data.eligibility ?></p>
@@ -16,8 +20,59 @@
     <h2>How the award may be used</h2>
     <p class="typed"><?= data.permittedUses ?></p>
 
+    <section id="start">
+      <h2><?= data.open ? 'Start or continue' : 'See an application you started' ?></h2>
+      <p>Enter your email and we will send you a private link to your application.</p>
+      <form id="startForm" novalidate>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" maxlength="254">
+        </div>
+        <? if (data.open) { ?>
+          <label class="choice"><input id="noFullScholarship" type="checkbox">
+            I am not receiving a full academic or athletic scholarship</label>
+        <? } ?>
+        <p id="problem" class="problem" role="alert"></p>
+        <button id="send" type="submit" class="primary">Email me my link</button>
+      </form>
+    </section>
+
+    <section id="sent" hidden>
+      <h2 id="sentHeading" tabindex="-1">Check your email</h2>
+      <p>If we can send you a link, it will arrive in a few minutes. Look in your spam folder too.</p>
+      <p>We send at most one link every 10 minutes. If you already asked for one, use that email.</p>
+    </section>
+
     <h2>Questions</h2>
     <p>Email <a href="mailto:<?= data.contactEmail ?>"><?= data.contactEmail ?></a>.</p>
   </main>
+  <script>
+    (function () {
+      const byId = function (id) { return document.getElementById(id); };
+
+      function finish(message) {
+        byId('send').disabled = false;
+        byId('send').textContent = 'Email me my link';
+        byId('problem').textContent = message;
+      }
+
+      byId('startForm').addEventListener('submit', function (event) {
+        event.preventDefault();
+        const box = byId('noFullScholarship');
+        byId('problem').textContent = '';
+        byId('send').disabled = true;
+        byId('send').textContent = 'Sending…';
+        google.script.run
+          .withSuccessHandler(function (reply) {
+            if (!reply.ok) return finish(reply.message);
+            byId('start').hidden = true;
+            byId('sent').hidden = false;
+            byId('sentHeading').focus();
+          })
+          .withFailureHandler(function () { finish('We could not reach the site. Please try again.'); })
+          .startOrResume(byId('email').value, Boolean(box && box.checked));
+      });
+    })();
+  </script>
 </body>
 </html>

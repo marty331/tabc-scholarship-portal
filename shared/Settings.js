@@ -8,6 +8,7 @@ const SETTING_KEYS = [
   'COACH_QUESTIONS', 'LONG_TEXT_MAX', 'MEMORIAL_AWARDS',
 ];
 const DATE_SETTINGS = ['APPLICATIONS_OPEN', 'APPLICATIONS_CLOSE', 'REFERENCES_CLOSE'];
+const NUMBER_SETTINGS = ['REMINDER_AFTER_DAYS', 'REMINDER_MAX', 'MAX_START_EMAILS_PER_DAY', 'LONG_TEXT_MAX'];
 const JSON_LIST_SETTINGS = ['COACH_QUESTIONS', 'MEMORIAL_AWARDS'];
 
 /** All settings as {key: value}, exactly as the Sheet returns them. */
@@ -37,12 +38,13 @@ function settingDate_(value) {
   return Utilities.formatDate(date, TIME_ZONE, 'yyyy-MM-dd HH:mm') === text ? date : null;
 }
 
-/** Required settings that are blank, or that hold a date or list the code cannot read. */
+/** Required settings that are blank, or that hold a date, number or list the code cannot read. */
 function settingProblems_(settings) {
   return SETTING_KEYS.filter(function (key) {
     const value = settings[key];
     if (value === undefined || value === null || String(value).trim() === '') return true;
     if (DATE_SETTINGS.indexOf(key) >= 0) return settingDate_(value) === null;
+    if (NUMBER_SETTINGS.indexOf(key) >= 0) return !(Number(value) >= 0);
     if (JSON_LIST_SETTINGS.indexOf(key) >= 0) {
       try {
         const list = JSON.parse(value);
