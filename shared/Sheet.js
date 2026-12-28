@@ -88,6 +88,13 @@ function readRows_(tabName) {
     });
 }
 
+/** The first row whose column holds exactly this text, or null. A blank value never matches. */
+function findRow_(tabName, column, value) {
+  if (value === '' || value === null || value === undefined) return null;
+  const matches = readRows_(tabName).filter(function (row) { return row[column] === value; });
+  return matches.length ? matches[0] : null;
+}
+
 /**
  * Adds one row. appendRow is used because Google makes it atomic: the public and staff
  * projects both add History rows, and the script lock does not cover both.

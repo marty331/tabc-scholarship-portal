@@ -77,7 +77,8 @@ const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 export function loadProject(project, { properties = {}, active = '', effective = 'owner@club.example' } = {}) {
   const state = {
     properties: {
-      ENV: 'TEST', SHEET_ID: 'sheet', EMAIL_MODE: 'REDIRECT', TEST_INBOX: 'inbox@example.com', ...properties,
+      ENV: 'TEST', SHEET_ID: 'sheet', EMAIL_MODE: 'REDIRECT', TEST_INBOX: 'inbox@example.com',
+      PUBLIC_URL: 'https://public.example/exec', ...properties,
     },
     active, effective, sheets: [new FakeSheet('Sheet1')], timeZone: 'America/New_York',
     mail: [], mailError: null, errors: [], locked: false,
@@ -97,7 +98,7 @@ export function loadProject(project, { properties = {}, active = '', effective =
   };
 
   const context = vm.createContext({
-    console: { log() {}, error: (m) => state.errors.push(m) },
+    console: { log() {}, error: (m) => state.errors.push(m), warn() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => state.properties[k] ?? null }) },
     LockService: { getScriptLock: () => ({
       waitLock() { if (state.locked) throw new Error('Already locked'); state.locked = true; },
@@ -111,7 +112,8 @@ export function loadProject(project, { properties = {}, active = '', effective =
     Utilities: {
       getUuid: randomUUID,
       parseDate: parseCentral,
-      formatDate: (date, _zone, format) => (format === 'yyyy-MM-dd HH:mm' ? central(date) : `deadline ${central(date)}`),
+      formatDate: (date, _zone, format) => (format === 'yyyy-MM-dd HH:mm' ? central(date)
+        : format === 'yyyy-MM-dd' ? central(date).slice(0, 10) : `deadline ${central(date)}`),
     },
     MailApp: { sendEmail: (m) => { if (state.mailError) throw new Error(state.mailError); state.mail.push(m); } },
     HtmlService: {

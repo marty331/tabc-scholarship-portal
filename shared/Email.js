@@ -15,7 +15,7 @@ function sendEmail_(templateKey, to, words, context) {
   let redirected = false;
   try {
     const recipient = String(to || '').trim();
-    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(recipient)) {
+    if (!isEmail_(recipient)) {
       throw new Error('The recipient is not one valid email address.');
     }
     const template = readRows_('Templates').filter(function (row) {

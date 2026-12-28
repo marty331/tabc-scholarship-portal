@@ -1,0 +1,366 @@
+<script>
+  // Draws the form, review and confirmation. The server checks everything again.
+  // Text is always added with textContent, never as HTML, and nothing is written to the console.
+  (function () {
+    const app = document.getElementById('app');
+    const token = app.dataset.token;
+    const TITLES = ['About you', 'Athletics', 'College plans', 'Your story', 'Sign', 'Review'];
+    const SIGN_PAGE = 5;
+    const REVIEW_PAGE = 6;
+
+    let view = null;      // what the server last sent
+    let answers = {};     // what is on the screen now
+    let page = 1;
+    let problems = [];
+    let notice = null;    // {text, bad, reload}
+    let busy = false;
+    const signoff = { noAi: false, accuracy: false, terms: false, signatureName: '' };
+
+    // ---- Small helpers ----
+
+    function el(tag, props) {
+      const node = document.createElement(tag);
+      Object.keys(props || {}).forEach(function (key) {
+        if (key === 'on') Object.keys(props.on).forEach(function (type) { node.addEventListener(type, props.on[type]); });
+        else if (key in node) node[key] = props[key];
+        else node.setAttribute(key, props[key]);
+      });
+      Array.prototype.slice.call(arguments, 2).forEach(function (child) {
+        if (child) node.append(child);
+      });
+      return node;
+    }
+
+    function button(text, onPress, primary) {
+      return el('button', { type: 'button', textContent: text, className: primary ? 'primary' : '',
+        disabled: busy, on: { click: onPress } });
+    }
+
+    function copy(value) { return JSON.parse(JSON.stringify(value)); }
+
+    function changedFields() {
+      const changed = {};
+      view.form.forEach(function (field) {
+        if (JSON.stringify(answers[field.name]) !== JSON.stringify(view.fields[field.name])) {
+          changed[field.name] = answers[field.name];
+        }
+      });
+      return changed;
+    }
+
+    function call(name, args, onReply) {
+      busy = true;
+      app.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+      const finish = function (reply) {
+        busy = false;
+        onReply(reply);
+      };
+      google.script.run
+        .withSuccessHandler(finish)
+        .withFailureHandler(function () {
+          finish({ ok: false, message: 'We could not reach the site. Your answers are still on this page. Please try again.' });
+        })[name].apply(null, args);
+    }
+
+    function show(nextPage) {
+      page = nextPage;
+      draw();
+      window.scrollTo(0, 0);
+      const heading = app.querySelector('h1');
+      if (heading) heading.focus();
+    }
+
+    function showRefusal(reply) {
+      problems = reply.problems || [];
+      notice = { text: reply.message, bad: true, reload: reply.reload };
+      show(page);
+    }
+
+    // ---- Talking to the server ----
+
+    function load() {
+      call('loadApplication', [token], function (reply) {
+        problems = [];
+        notice = null;
+        if (!reply.ok) {
+          app.replaceChildren(el('h1', { textContent: 'We could not open your application' }),
+            el('p', { textContent: reply.message }), button('Try again', load));
+          return;
+        }
+        view = reply.view;
+        answers = copy(view.fields);
+        show(page);
+      });
+    }
+
+    function save(always, next) {
+      const changed = changedFields();
+      problems = [];
+      notice = null;
+      if (!always && Object.keys(changed).length === 0) return next();
+      const sent = copy(changed);
+      call('saveDraft', [token, view.rev, changed], function (reply) {
+        if (!reply.ok) return showRefusal(reply);
+        view.rev = reply.rev;
+        Object.assign(view.fields, sent);
+        next();
+      });
+    }
+
+    function goTo(nextPage) {
+      save(false, function () { show(nextPage); });
+    }
+
+    function submit() {
+      save(false, function () {
+        const signed = Object.assign({ termsVersion: view.wording.termsVersion }, signoff);
+        call('submitApplication', [token, view.rev, signed], function (reply) {
+          if (!reply.ok) return showRefusal(reply);
+          view = reply.view;
+          show(page);
+        });
+      });
+    }
+
+    // ---- Inputs ----
+
+    function selectBox(id, options, value, onPick) {
+      const box = el('select', { id: id, on: { change: function () { onPick(box.value); } } },
+        el('option', { value: '', textContent: 'Choose one' }));
+      options.forEach(function (option) {
+        box.append(el('option', { value: option.id, textContent: option.label }));
+      });
+      box.value = value;
+      if (box.selectedIndex < 0) box.value = '';
+      return box;
+    }
+
+    function textBox(field) {
+      const long = field.type === 'longText' || field.type === 'essay';
+      const box = el(long ? 'textarea' : 'input', { id: field.name, value: answers[field.name] });
+      if (long) box.rows = field.type === 'essay' ? 14 : 5;
+      else box.type = { email: 'email', phone: 'tel' }[field.type] || 'text';
+      const count = long ? el('p', { className: 'count' }) : null;
+      const update = function () {
+        if (!long) return;
+        const isEssay = field.type === 'essay';
+        const used = isEssay ? countWords(box.value) : box.value.length;
+        const max = isEssay ? view.essayMaxWords : view.choices.longTextMax;
+        count.textContent = used + ' of ' + max + (isEssay ? ' words' : ' characters');
+        count.classList.toggle('over', used > max);
+      };
+      box.addEventListener('input', function () {
+        answers[field.name] = box.value;
+        update();
+      });
+      update();
+      return [box, count];
+    }
+
+    function choiceInput(type, name, label, checked, onChange) {
+      const input = el('input', { type: type, name: name, checked: checked });
+      input.addEventListener('change', function () { onChange(input.checked); });
+      return el('label', { className: 'choice' }, input, el('span', { className: 'typed', textContent: label }));
+    }
+
+    function gradeBoxes() {
+      return view.grades.map(function (grade) {
+        return choiceInput('checkbox', 'grade', 'Grade ' + grade, answers.athleticsGrades.includes(grade), function (on) {
+          answers.athleticsGrades = view.grades.filter(function (g) {
+            return g === grade ? on : answers.athleticsGrades.includes(g);
+          });
+        });
+      });
+    }
+
+    function yesNo(field) {
+      return ['Yes', 'No'].map(function (option) {
+        return choiceInput('radio', field.name, option, answers[field.name] === option, function () {
+          answers[field.name] = option;
+        });
+      });
+    }
+
+    function participationRows() {
+      const holder = el('div', {});
+      const asOptions = function (list) { return list.map(function (x) { return { id: x, label: x }; }); };
+      const redraw = function () {
+        const rows = answers.participation.length ? answers.participation : [{ role: '', sport: '' }];
+        const pick = function (i, part) {
+          return function (value) {
+            const next = copy(rows);
+            next[i][part] = value;
+            answers.participation = next;
+            redraw();
+            document.getElementById(part + i).focus();
+          };
+        };
+        holder.replaceChildren.apply(holder, rows.map(function (row, i) {
+          const role = selectBox('role' + i, asOptions(view.roles), row.role, pick(i, 'role'));
+          const sport = selectBox('sport' + i, asOptions(view.choices.sports), row.sport, pick(i, 'sport'));
+          role.setAttribute('aria-label', 'Role ' + (i + 1));
+          sport.setAttribute('aria-label', 'Sport ' + (i + 1));
+          return el('div', { className: 'row' }, role, sport, rows.length > 1 && button('Remove', function () {
+            answers.participation = rows.filter(function (_, j) { return j !== i; });
+            redraw();
+          }));
+        }).concat(button('Add another', function () {
+          answers.participation = copy(rows).concat({ role: '', sport: '' });
+          redraw();
+        })));
+      };
+      redraw();
+      return [holder];
+    }
+
+    function drawField(field) {
+      const grouped = { grades: gradeBoxes, yesNo: yesNo, participation: participationRows }[field.type];
+      const optional = field.required ? '' : ' (optional)';
+      const inputs = grouped ? grouped(field)
+        : field.type === 'coach' || field.type === 'counselor'
+          ? [selectBox(field.name, view.choices[field.type], answers[field.name], function (value) {
+            answers[field.name] = value;
+          })]
+          : textBox(field);
+      const wrap = grouped
+        ? el('fieldset', { className: 'field' }, el('legend', { textContent: field.label + optional }))
+        : el('div', { className: 'field' }, el('label', { htmlFor: field.name, textContent: field.label + optional }));
+      if (field.note) wrap.append(el('p', { className: 'note', textContent: field.note }));
+      inputs.forEach(function (input) { if (input) wrap.append(input); });
+      problems.filter(function (p) { return p.field === field.name; }).forEach(function (p) {
+        wrap.append(el('p', { className: 'problem', textContent: p.message }));
+      });
+      return wrap;
+    }
+
+    // ---- Pages ----
+
+    function drawNotice() {
+      if (!notice) return null;
+      const box = el('div', { className: notice.bad ? 'notice bad' : 'notice', role: notice.bad ? 'alert' : 'status' },
+        el('p', { textContent: notice.text }));
+      if (problems.length) {
+        const list = el('ul', {});
+        problems.forEach(function (p) {
+          const item = el('li', { textContent: p.message + ' ' });
+          if (p.page !== page) {
+            item.append(button('Go to page ' + p.page, function () { show(p.page); }));
+          }
+          list.append(item);
+        });
+        box.append(list);
+      }
+      if (notice.reload) {
+        box.append(el('p', { textContent: 'Copy anything you typed here that you want to keep. Reloading replaces it.' }),
+          button('Reload my application', load));
+      }
+      return box;
+    }
+
+    function drawSignPage(box) {
+      const check = function (name, label) { return choiceInput('checkbox', name, label, signoff[name],
+        function (on) { signoff[name] = on; }); };
+      const signature = el('input', { id: 'signatureName', type: 'text', maxLength: 100, value: signoff.signatureName });
+      signature.addEventListener('input', function () { signoff.signatureName = signature.value; });
+      box.append(
+        el('h2', { textContent: 'Student statement' }), el('p', { className: 'typed', textContent: view.wording.statement }),
+        el('h2', { textContent: 'Terms and conditions' }), el('p', { className: 'typed', textContent: view.wording.terms }),
+        el('div', { className: 'field' },
+          check('noAi', 'I did not use AI to write my application'),
+          check('accuracy', view.wording.accuracy),
+          check('terms', 'I agree to the terms and conditions of the scholarship program')),
+        el('div', { className: 'field' },
+          el('label', { htmlFor: 'signatureName', textContent: 'Signature of applicant' }),
+          el('p', { className: 'note', textContent: 'Type your full name. The date is added when you submit.' }), signature));
+    }
+
+    function display(field) {
+      const value = answers[field.name];
+      if (field.type === 'grades') return value.join(', ');
+      if (field.type === 'participation') {
+        return value.map(function (row) { return (row.role || '?') + ', ' + (row.sport || '?'); }).join('\n');
+      }
+      if (field.type === 'coach' || field.type === 'counselor') {
+        const match = view.choices[field.type].find(function (choice) { return choice.id === value; });
+        return match ? match.label : '';
+      }
+      return value;
+    }
+
+    function drawAnswers() {
+      const list = el('dl', {});
+      const add = function (label, value) {
+        list.append(el('dt', { textContent: label }),
+          el('dd', { className: 'typed', textContent: String(value).trim() ? value : '(blank)' }));
+      };
+      add('Email', view.email);
+      view.form.forEach(function (field) { add(field.label, display(field)); });
+      if (view.submitted) {
+        add('Signature of applicant', view.signatureName);
+        add('Date of application', view.submittedAt);
+      }
+      return list;
+    }
+
+    function heading(text) { return el('h1', { textContent: text, tabIndex: -1 }); }
+
+    function draw() {
+      if (view.submitted) {
+        answers = copy(view.fields);
+        app.replaceChildren(heading('We received your application'),
+          el('p', { className: 'card' }, 'Your applicant ID is ', el('strong', { textContent: view.applicantId })),
+          el('p', { textContent: 'Submitted ' + view.submittedAt + '. Keep your email link to see this page again.' }),
+          el('div', { className: 'actions' }, button('Print', function () { window.print(); }, true)),
+          el('h2', { textContent: 'Your answers' }), drawAnswers());
+        return;
+      }
+      if (!view.open) {
+        app.replaceChildren(heading('Applications are closed'),
+          el('p', { textContent: 'This application was not submitted, and it can no longer be changed. Questions? Email ' +
+            view.contactEmail + '.' }),
+          el('h2', { textContent: 'Your saved answers' }), drawAnswers());
+        return;
+      }
+
+      const box = el('form', { noValidate: true, on: { submit: function (event) { event.preventDefault(); } } });
+      if (page === 1) box.append(el('p', { textContent: 'Email: ' + view.email }));
+      if (page === 4) {
+        box.append(el('p', { className: 'notice',
+          textContent: 'Do not include your own name or your coach’s name in these answers.' }));
+      }
+      if (page < SIGN_PAGE) {
+        view.form.filter(function (field) { return field.page === page; })
+          .forEach(function (field) { box.append(drawField(field)); });
+      } else if (page === SIGN_PAGE) {
+        drawSignPage(box);
+      } else {
+        box.append(el('p', { textContent: 'Check your answers. You cannot change them after you submit.' }), drawAnswers());
+      }
+
+      const actions = el('div', { className: 'actions' });
+      if (page > 1) actions.append(button('Back', function () { goTo(page - 1); }));
+      if (page < SIGN_PAGE) {
+        actions.append(button('Save', function () {
+          save(true, function () {
+            notice = { text: 'Saved. You can close this page and come back with your email link.' };
+            show(page);
+          });
+        }));
+      }
+      actions.append(page === REVIEW_PAGE ? button('Submit', submit, true)
+        : button(page < SIGN_PAGE ? 'Save and continue' : 'Continue to review', function () { goTo(page + 1); }, true));
+
+      app.replaceChildren.apply(app, [
+        el('p', { className: 'note', textContent: view.applicantId + ' · Apply by ' + view.deadline }),
+        heading(page + ' of ' + REVIEW_PAGE + ': ' + TITLES[page - 1]),
+        drawNotice(), box, actions,
+      ].filter(Boolean));
+    }
+
+    window.addEventListener('beforeunload', function (event) {
+      if (view && !view.submitted && view.open && Object.keys(changedFields()).length) event.preventDefault();
+    });
+
+    load();
+  })();
+</script>

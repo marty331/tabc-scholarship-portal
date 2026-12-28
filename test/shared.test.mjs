@@ -107,13 +107,19 @@ test('1.2 the Start page opens and shows typed wording as text', () => {
   assert.deepEqual(p.state.errors, []);
 });
 
-test('the public site is closed when a setting is blank, the date has passed or setup is missing', () => {
+test('the public site is closed when a setting is blank, it is too early or setup is missing', () => {
   const s = readyStaff();
   const heading = () => publicWith(s).app.doGet({ parameter: {} }).title;
   setSetting(s, 'APPLICATIONS_CLOSE', '2026-01-02 00:00');
-  assert.equal(heading(), 'Applications are not open');
+  assert.match(publicWith(s).app.doGet({ parameter: {} }).html, /You cannot start a new one/);
   setSetting(s, 'APPLICATIONS_CLOSE', '2099-01-01 00:00');
   assert.equal(heading(), 'TABC scholarship application');
+  setSetting(s, 'APPLICATIONS_OPEN', '2098-01-01 00:00');
+  assert.equal(heading(), 'Applications are not open');
+  setSetting(s, 'APPLICATIONS_OPEN', '2026-01-01 00:00');
+  setSetting(s, 'LONG_TEXT_MAX', 'lots');
+  assert.equal(heading(), 'Applications are not open');
+  setSetting(s, 'LONG_TEXT_MAX', 1500);
   setSetting(s, 'TERMS_TEXT', '');
   assert.equal(heading(), 'Applications are not open');
   assert.equal(loadProject('public', { properties: { ENV: null } }).app.doGet().title, 'Applications are not open');

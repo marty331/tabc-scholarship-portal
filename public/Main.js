@@ -2,16 +2,21 @@
 
 function doGet(e) {
   try {
+    const parameters = (e && e.parameter) || {};
     const settings = readSettings_();
-    // Private links arrive in Milestone 2. Until then no link is valid.
-    if (e && e.parameter && Object.keys(e.parameter).some(function (k) { return k === 'p' || k === 't'; })) {
+    const hasLink = parameters.p !== undefined || parameters.t !== undefined;
+    if (hasLink && !(parameters.p === 'apply' && findByToken_(parameters.t))) {
       return messagePage_('This link does not work', 'Please check the link in your email, or contact us.',
         settings.CONTACT_EMAIL);
     }
-    if (!applicationsOpen_(settings, new Date())) {
+    const now = new Date();
+    if (settingProblems_(settings).length || now < settingDate_(settings.APPLICATIONS_OPEN)) {
       return messagePage_('Applications are not open', 'Please check back later.', settings.CONTACT_EMAIL);
     }
+    if (hasLink) return page_('Apply', 'TABC scholarship application', { token: parameters.t });
     return page_('Start', 'TABC scholarship application', {
+      // After closing, students can still get back to an application they started.
+      open: applicationsOpen_(settings, now),
       deadline: formatDeadline_(settingDate_(settings.APPLICATIONS_CLOSE)),
       eligibility: String(settings.ELIGIBILITY_TEXT),
       permittedUses: String(settings.PERMITTED_USES_TEXT),
