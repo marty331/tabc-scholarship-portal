@@ -78,7 +78,7 @@ function parseCentral(text) {
 
 const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export function loadProject(project, { properties = {}, active = '', effective = 'owner@club.example' } = {}) {
+export function loadProject(project, { properties = {}, active = '', effective = 'owner@club.example', reverse = false } = {}) {
   const state = {
     properties: {
       ENV: 'TEST', SHEET_ID: 'sheet', EMAIL_MODE: 'REDIRECT', TEST_INBOX: 'inbox@example.com',
@@ -145,10 +145,13 @@ export function loadProject(project, { properties = {}, active = '', effective =
       },
     },
   });
-  for (const folder of ['shared', project]) {
-    for (const file of readdirSync(join(ROOT, folder)).filter((f) => f.endsWith('.js'))) {
-      vm.runInContext(readFileSync(join(ROOT, folder, file), 'utf8'), context, { filename: `${folder}/${file}` });
-    }
+  // Google runs both folders' files as one alphabetical list, so Admin.js runs before Validate.js.
+  const files = ['shared', project].flatMap((folder) => readdirSync(join(ROOT, folder))
+    .filter((f) => f.endsWith('.js')).map((file) => ({ folder, file })))
+    .sort((a, b) => a.file.localeCompare(b.file));
+  if (reverse) files.reverse();
+  for (const { folder, file } of files) {
+    vm.runInContext(readFileSync(join(ROOT, folder, file), 'utf8'), context, { filename: `${folder}/${file}` });
   }
   return { app: context, state, sheet: (name) => state.sheets.find((s) => s.name === name) };
 }

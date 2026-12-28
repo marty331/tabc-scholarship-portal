@@ -10,7 +10,6 @@ const STATUS_ORDER = ['DRAFT', 'SUBMITTED', 'IN_REFERENCES', 'READY_FOR_REVIEW',
 /** Pages 1 to 3 may be corrected. Page 4 is the student's own writing, and page 5 is the signature. */
 const LAST_EDITABLE_PAGE = 3;
 const EMAIL_FIELD = { name: 'email', page: 1, type: 'email', required: true, label: 'Email' };
-const RECORD_FIELDS = [EMAIL_FIELD].concat(FORM_FIELDS);
 
 const ACTION_LABELS = {
   STATUS_CHANGED: 'Status changed', EDITED: 'Edited', SIGNATURE_CLEARED: 'Signature cleared',
@@ -209,6 +208,11 @@ function deleteNote(noteId) {
 
 // ---- Rules ----
 
+/** Email plus every form answer. A function, because Google may run this file before Validate.js. */
+function recordFields_() {
+  return [EMAIL_FIELD].concat(FORM_FIELDS);
+}
+
 function requireApplicant_(applicantId) {
   const application = typeof applicantId === 'string' ? findRow_('Applications', 'applicantId', applicantId) : null;
   if (!application) stop_('No application has that ID.');
@@ -284,7 +288,7 @@ function statusBeforeNotEligible_(applicantId) {
 /** The answers an admin may correct now. A new coach or counselor needs a new link once references start. */
 function editableFields_(application) {
   if (application.status === 'DRAFT') return [];
-  return RECORD_FIELDS.filter(function (field) {
+  return recordFields_().filter(function (field) {
     const isPerson = field.type === 'coach' || field.type === 'counselor';
     return field.page <= LAST_EDITABLE_PAGE && (!isPerson || application.status === 'SUBMITTED');
   });
@@ -368,7 +372,7 @@ function recordView_(application) {
     holdReason: String(application.holdReason),
     notEligibleReason: String(application.notEligibleReason),
     award: String(application.award),
-    answers: RECORD_FIELDS.map(function (field) {
+    answers: recordFields_().map(function (field) {
       return { label: field.label, text: displayValue_(field, application[field.name], people) };
     }).concat([
       { label: 'I did not use AI: checked', text: when_(application.noAiAt) },
@@ -437,7 +441,7 @@ function notesView_(scope) {
 function historyView_(applicantId, people) {
   return readRows_('History').filter(function (row) { return row.applicantId === applicantId; })
     .map(function (row) {
-      const field = RECORD_FIELDS.filter(function (f) { return f.name === row.field; })[0];
+      const field = recordFields_().filter(function (f) { return f.name === row.field; })[0];
       const show = function (value) {
         if (row.field === 'status') return value ? statusLabel_(value) : '';
         return String(hideTokens_(field ? displayValue_(field, value, people) : String(value)));
