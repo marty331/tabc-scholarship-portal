@@ -60,3 +60,37 @@ function fillWords_(text, words) {
     return String(words[word]);
   });
 }
+
+function applicationLink_(token) {
+  return requiredProperty_('PUBLIC_URL') + '?p=apply&t=' + token;
+}
+
+/** Emails a student the private link to their application. Returns true if it was sent. */
+function sendResumeLink_(application, settings, actor) {
+  return sendEmail_('RESUME_LINK', application.email, {
+    applicantId: application.applicantId,
+    link: applicationLink_(application.resumeToken),
+    deadline: formatDeadline_(settingDate_(settings.APPLICATIONS_CLOSE)),
+  }, { actor: actor, applicantId: application.applicantId });
+}
+
+/** Emails a short summary and the private link. The full answers stay on the page. */
+function sendConfirmation_(application, actor) {
+  const nameOf = function (personId) {
+    const person = findRow_('People', 'personId', personId);
+    return person ? personChoice_(person).label : '';
+  };
+  return sendEmail_('SUBMITTED', application.email, {
+    name: application.fullName,
+    applicantId: application.applicantId,
+    summary: [
+      'Submitted: ' + formatDeadline_(new Date(application.submittedAt)),
+      'Planned school: ' + application.collegePlan,
+      'Head coach: ' + nameOf(application.coachId),
+      'Counselor: ' + nameOf(application.counselorId),
+      '',
+      'Use your private link to see or print all of your answers:',
+      applicationLink_(application.resumeToken),
+    ].join('\n'),
+  }, { actor: actor, applicantId: application.applicantId });
+}

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <?!= include_('Styles') ?>
+</head>
+<body>
+  <?!= partial_('StaffNav', data) ?>
+  <main class="wide">
+    <div id="app" data-applicant-id="<?= data.applicantId ?>"><p>Loading this record…</p></div>
+  </main>
+  <?!= include_('StaffScript') ?>
+  <?!= include_('RecordScript') ?>
+</body>
+</html>

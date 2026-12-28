@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ROOT } from './fakes.mjs';
+import { ROOT, loadProject } from './fakes.mjs';
 
 // Builds in a temporary copy, so running the tests never touches dist/.
 function build(t, ...args) {
@@ -25,7 +25,7 @@ test('the public build has no staff code', (t) => {
   assert.equal(status, 0);
   const files = readdirSync(join(dir, 'dist', 'public'));
   const code = files.map((f) => readFileSync(join(dir, 'dist', 'public', f), 'utf8')).join('\n');
-  for (const name of ['requireAdmin_', 'requireOwner_', 'setupSheet', 'loadSampleData']) {
+  for (const name of ['requireAdmin_', 'requireOwner_', 'setupSheet', 'loadSampleData', 'getDashboard', 'moveStatus', 'editNote']) {
     assert.ok(!code.includes(`function ${name}`), name);
   }
   assert.ok(existsSync(join(dir, 'dist', 'staff', 'SampleData.js')));
@@ -45,4 +45,10 @@ test('push stops without a script ID, and never pushes a live build', (t) => {
   assert.equal(noId.status, 1);
   assert.match(noId.stderr, /No TEST script ID/);
   assert.equal(build(t, '--push=staff', '--live').status, 1);
+});
+
+test('both projects start whatever order Google runs their files in', () => {
+  for (const project of ['public', 'staff']) {
+    for (const reverse of [false, true]) assert.doesNotThrow(() => loadProject(project, { reverse }), project);
+  }
 });

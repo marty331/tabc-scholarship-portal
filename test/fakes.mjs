@@ -17,7 +17,7 @@ function store(value) {
 }
 
 export class FakeSheet {
-  constructor(name) { Object.assign(this, { name, cells: [], maxColumns: 26, frozen: 0, writes: 0 }); }
+  constructor(name) { Object.assign(this, { name, cells: [], maxColumns: 26, maxRows: 40, frozen: 0, writes: 0 }); }
   getName() { return this.name; }
   setName(name) { this.name = name; return this; }
   getLastRow() {
@@ -34,9 +34,13 @@ export class FakeSheet {
   getFrozenRows() { return this.frozen; }
   setFrozenRows(n) { this.frozen = n; }
   appendRow(values) { this.cells[this.getLastRow()] = values.map(store); }
-  deleteRow(row) { this.cells.splice(row - 1, 1); }
+  deleteRows(row, count) { this.cells.splice(row - 1, count); }
+  deleteRow(row) { this.deleteRows(row, 1); }
+  getMaxRows() { return this.maxRows; }
+  insertRowsAfter(_after, count) { this.maxRows += count; }
   getRange(row, column, rows = 1, columns = 1) {
-    if (row < 1 || column < 1 || rows < 1 || columns < 1 || column + columns - 1 > this.maxColumns) {
+    if (row < 1 || column < 1 || rows < 1 || columns < 1 || column + columns - 1 > this.maxColumns ||
+        row + rows - 1 > Math.max(this.maxRows, this.cells.length)) {
       throw new Error('Range is outside the sheet');
     }
     const range = {
@@ -74,16 +78,17 @@ function parseCentral(text) {
 
 const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export function loadProject(project, { properties = {}, active = '', effective = 'owner@club.example' } = {}) {
+export function loadProject(project, { properties = {}, active = '', effective = 'owner@club.example', reverse = false } = {}) {
   const state = {
     properties: {
       ENV: 'TEST', SHEET_ID: 'sheet', EMAIL_MODE: 'REDIRECT', TEST_INBOX: 'inbox@example.com',
-      PUBLIC_URL: 'https://public.example/exec', ...properties,
+      PUBLIC_URL: 'https://public.example/exec', STAFF_URL: 'https://staff.example/exec', ...properties,
     },
     active, effective, sheets: [new FakeSheet('Sheet1')], timeZone: 'America/New_York',
     mail: [], mailError: null, errors: [], locked: false,
   };
   const book = {
+    getUrl: () => 'https://sheet.example/edit',
     getSheets: () => [...state.sheets],
     getSheetByName: (name) => state.sheets.find((s) => s.name === name) ?? null,
     insertSheet: (name, index) => { const s = new FakeSheet(name); state.sheets.splice(index, 0, s); return s; },
@@ -130,6 +135,7 @@ export function loadProject(project, { properties = {}, active = '', effective =
             }
             const run = vm.runInContext(`(function (data, isTest, esc_) { ${code} return out; })`, context);
             const page = { html: run(template.data, template.isTest, escapeHtml), meta: {} };
+            page.getContent = () => page.html;
             page.setTitle = (t) => { page.title = t; return page; };
             page.addMetaTag = (k, v) => { page.meta[k] = v; return page; };
             return page;
@@ -139,10 +145,13 @@ export function loadProject(project, { properties = {}, active = '', effective =
       },
     },
   });
-  for (const folder of ['shared', project]) {
-    for (const file of readdirSync(join(ROOT, folder)).filter((f) => f.endsWith('.js'))) {
-      vm.runInContext(readFileSync(join(ROOT, folder, file), 'utf8'), context, { filename: `${folder}/${file}` });
-    }
+  // Google runs both folders' files as one alphabetical list, so Admin.js runs before Validate.js.
+  const files = ['shared', project].flatMap((folder) => readdirSync(join(ROOT, folder))
+    .filter((f) => f.endsWith('.js')).map((file) => ({ folder, file })))
+    .sort((a, b) => a.file.localeCompare(b.file));
+  if (reverse) files.reverse();
+  for (const { folder, file } of files) {
+    vm.runInContext(readFileSync(join(ROOT, folder, file), 'utf8'), context, { filename: `${folder}/${file}` });
   }
   return { app: context, state, sheet: (name) => state.sheets.find((s) => s.name === name) };
 }

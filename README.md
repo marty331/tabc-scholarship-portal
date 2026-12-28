@@ -64,7 +64,7 @@ npm run push:staff
 1. Open the staff project in the script editor and refresh the page.
 2. Open `Setup`, choose `setupSheet` and press **Run**. Google asks for permission the first time.
 3. In the Sheet's **People** tab, add a row for yourself: `personId` is `ADMIN-1`, `role` is `ADMIN`, then your name and club email, and `active` is `TRUE`. Leave `sport` blank.
-4. Optional: open `SampleData` and run `loadSampleData` to add invented counselors and coaches.
+4. Optional: open `SampleData` and run `loadSampleData` to add invented counselors, coaches and applicants.
 
 ### 5. Publish both sites to TEST
 
@@ -111,6 +111,26 @@ Use only invented information. Emails go to `TEST_INBOX`. Each address gets at m
 
 For 2.10, open both tabs **before** you change the date. A page opened after closing shows no Save or Submit button at all.
 
+## Milestone 3 checklist
+
+Before you start:
+
+1. Run `npm run push:public` and `npm run push:staff`.
+2. In **both** projects, choose **Deploy > Manage deployments > Edit > New version > Deploy**.
+3. Check that the staff project has both the `PUBLIC_URL` and `STAFF_URL` Script Properties. The menu and the emailed links are built from them.
+
+Use the sample applicants. Their IDs look like `TABC-SAMPLE-0003`, and their emails go to `TEST_INBOX`.
+
+- [ ] **3.1** In the staff project, run `loadSampleData`. Open the staff address. Each count matches the number of rows with that status in the Applications tab. Applications you made while testing Milestone 2 are counted too.
+- [ ] **3.2** Search for `Submitted-One`, then for `TABC-SAMPLE-0009`. The right applicant appears each time.
+- [ ] **3.3** Open `TABC-SAMPLE-0004`, leave the reason blank and press **Mark Not eligible**. It is refused. Type a reason and press it again. It works.
+- [ ] **3.4** Open `TABC-SAMPLE-0003`. Choose **Draft**, type a reason and press **Move**. In the Applications tab, the signature, terms version and checkbox times are blank. Open the link in the email that arrives: the form can be filled in again.
+- [ ] **3.5** Open `TABC-SAMPLE-0009`, press **Edit student details**, change the phone number, give a reason and save. History shows the old number, the new number, your email and the time.
+- [ ] **3.6** On the same record, add a note, edit it, then delete it. History shows the old text for both the edit and the delete.
+- [ ] **3.7** On the dashboard, open the browser's developer tools and choose **Network**. Press **Search**, then open the newest `callback` request and read its **Response**. There are no essays and no private link keys.
+
+To start over, run `clearSampleData`, then `loadSampleData`. Clearing removes sample applicants with their references, notes and history. It leaves everything else alone.
+
 ## When something goes wrong
 
 | What you see | What to do |
@@ -119,5 +139,6 @@ For 2.10, open both tabs **before** you change the date. A page opened after clo
 | "Something went wrong" on the public site | Open **Executions** in the public project. The usual cause is a missing `PUBLIC_URL` |
 | Google's error page on the staff site, with more than one account signed in | Open a private window, sign in with only the club account, and paste the address |
 | "Applications are not open" in TEST | Check that every row in the Settings tab has a value, and that today is between the open and close dates |
-| "The staff site is not working right now" | Open **Executions** in the staff project to read the error |
+| "The staff site is not working right now" | Open **Executions** in the staff project to read the error. The usual cause is a missing `STAFF_URL` |
+| "That did not work" on a staff page | Reload the page. If it happens again, check that your ADMIN row is still active, then look at **Executions** in the staff project |
 | "Anyone" is not offered as an access choice for the public site | The club's Google Workspace administrator needs to allow sharing outside the club |

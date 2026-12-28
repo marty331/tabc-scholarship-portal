@@ -42,6 +42,25 @@ The spec does not settle these. Each can be changed.
 | Phone numbers are stored as 10 digits, without punctuation | The spec asks for 10 digits |
 | Starting an application adds a History row. Saving a draft does not | The spec lists status changes, admin edits, emails and awards |
 
+### Milestone 3
+
+| Choice | Why |
+|---|---|
+| Admins cannot edit, move or mark a draft Not eligible. They can add notes and resend its link | The spec gives each row one writer, and a draft belongs to the student |
+| `moveStatus` does not start references, give awards or undo awards and results yet | Starting references sends emails (Milestone 4). Awards and results are Milestone 5 |
+| From Not eligible, an application can go back to the status it had before, or an earlier one | The spec says only that an admin can move it back |
+| While the full scholarship answer is Yes, an application can only go to Draft, Submitted or Not eligible | Status rule 1 applies to every move |
+| While on hold, an application cannot move past In KISD References | Status rule 3 says an admin clears the hold or marks the student Not eligible |
+| Moving to Draft also clears `submittedAt`. The cleared signature is kept in History | A draft has not been submitted. Nothing disappears silently |
+| Moving to Draft is allowed after the close date, with a warning that the student cannot save until the dates change | The spec does not say. **Confirm with TABC** |
+| Admins can correct pages 1 to 3 and the email address, with a required reason. Page 4 counts as essays | The spec allows "student details, not essays or the signature" |
+| Coach and counselor can be edited only while Submitted | Later changes need a new link, which is `changeReference` in Milestone 4 |
+| Any admin can edit or delete any note. A deleted note is hidden and its row stays | The Notes tab has a `deletedAt` column. The spec does not limit who |
+| Added `getProgramNotes()`, which is not in the spec's function list | The Program notes page needs a way to load its notes |
+| Sample applicants use IDs like `TABC-SAMPLE-0001`. `clearSampleData` also removes their History | They never use up real applicant IDs, and can be reloaded cleanly |
+| `SampleData.js` writes statuses directly | It is TEST only, and fills every status at once |
+| Resend on a record covers the application link and the confirmation | Reference requests arrive in Milestone 4 |
+
 ## Open items
 
 None of these stop the build. TEST uses the placeholder. Replace each one before LIVE opens.

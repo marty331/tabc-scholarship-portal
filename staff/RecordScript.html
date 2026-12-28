@@ -1,0 +1,207 @@
+<script>
+  // One applicant: details, actions, references, notes and history. The server checks every action again.
+  (function () {
+    const el = staff.el;
+    const app = document.getElementById('app');
+    const id = app.dataset.applicantId;
+    const top = el('div', {});       // Redrawn after every action.
+    const historyBox = el('div', {});
+    let record = null;
+
+    function load() {
+      staff.call('getApplication', [id], function (reply) {
+        if (!reply.ok) return app.replaceChildren(staff.failed(reply.message, load));
+        const notes = staff.notesBox(id, reply.record.notes, function (changed) { drawHistory(changed.history); });
+        const references = drawReferences(reply.record.references);
+        app.replaceChildren(top, el('h2', { textContent: 'References' }), references,
+          el('h2', { textContent: 'Notes' }), notes, el('h2', { textContent: 'History' }), historyBox);
+        show(reply.record);
+      });
+    }
+
+    function show(next, message) {
+      record = next;
+      drawTop(message);
+      drawHistory(record.history);
+      if (message) window.scrollTo(0, 0);
+    }
+
+    // Sends an action. A refusal keeps what the admin typed, and shows why beside it.
+    function act(name, args, message) {
+      staff.call(name, args, function (reply) {
+        if (reply.ok) return show(reply.record, reply.message);
+        const box = staff.notice(reply.message, true);
+        (reply.problems || []).forEach(function (p) { box.append(el('p', { textContent: p.message })); });
+        message.replaceChildren(box);
+        message.scrollIntoView({ block: 'nearest' });
+      });
+    }
+
+    function labeled(inputId, text, input) {
+      return el('div', { className: 'field' }, el('label', { htmlFor: inputId, textContent: text }), input);
+    }
+
+    function details(pairs) {
+      const list = el('dl', {});
+      pairs.forEach(function (pair) {
+        list.append(el('dt', { textContent: pair.label }),
+          el('dd', { className: 'typed', textContent: pair.text.trim() ? pair.text : '(blank)' }));
+      });
+      return list;
+    }
+
+    function drawTop(message) {
+      const facts = [{ label: 'Status', text: record.statusLabel }, { label: 'Started', text: record.created },
+        { label: 'Submitted', text: record.submitted }, { label: 'Last update', text: record.updated }];
+      if (record.holdReason) facts.push({ label: 'On hold because', text: record.holdReason });
+      if (record.notEligibleReason) facts.push({ label: 'Not eligible because', text: record.notEligibleReason });
+      if (record.award) facts.push({ label: 'Award', text: record.award });
+      top.replaceChildren.apply(top, [
+        el('h1', { textContent: (record.name || '(no name yet)') + ' · ' + record.applicantId }),
+        message && staff.notice(message),
+        el('div', { className: 'card' }, details(facts)),
+        el('h2', { textContent: 'Actions' }), drawActions(),
+        el('h2', { textContent: 'Answers' }),
+        record.edit.length ? staff.button('Edit student details', drawEdit) : null,
+        details(record.answers),
+      ].filter(Boolean));
+    }
+
+    function drawActions() {
+      const message = el('div', {});
+      const reason = el('textarea', { id: 'reason', rows: 2 });
+      const box = el('div', { className: 'card' }, message);
+      if (record.moves.length || record.canMarkNotEligible) {
+        box.append(labeled('reason', 'Reason (required, and kept in History)', reason));
+      }
+      if (record.moves.length) {
+        const to = select('moveTo', record.moves, '');
+        box.append(labeled('moveTo', 'Move to another status', to));
+        if (record.moves.some(function (move) { return move.id === 'DRAFT'; })) {
+          box.append(el('p', { className: 'note', textContent: 'Moving to Draft clears the signature and emails the student ' +
+            'a link with your reason.' }));
+        }
+        box.append(el('div', { className: 'row' }, staff.button('Move', function () {
+          if (!to.value) return message.replaceChildren(staff.notice('Choose a status first.', true));
+          act('moveStatus', [id, to.value, reason.value], message);
+        })));
+      }
+      if (record.moveNote) box.append(el('p', { className: 'note', textContent: record.moveNote }));
+      const row = el('div', { className: 'row' });
+      if (record.canMarkNotEligible) {
+        row.append(staff.button('Mark Not eligible', function () { act('markNotEligible', [id, reason.value], message); }));
+      }
+      row.append(staff.button(record.resendKind === 'RESUME_LINK' ? 'Resend the application link' : 'Resend the confirmation',
+        function () { act('resendEmail', [id, record.resendKind], message); }));
+      box.append(row);
+      return box;
+    }
+
+    function drawReferences(references) {
+      if (!references.length) return el('p', { textContent: 'No reference requests yet.' });
+      return references.reduce(function (box, reference) {
+        box.append(el('div', { className: 'card' }, el('h3', { textContent: reference.title }),
+          el('p', { textContent: reference.state + '. Sent ' + reference.sent +
+            (reference.submitted ? ', answered ' + reference.submitted : '') + '.' }),
+          details(reference.answers)));
+        return box;
+      }, el('div', {}));
+    }
+
+    function drawHistory(history) {
+      historyBox.replaceChildren(staff.table(['When', 'Who', 'What', 'Old value', 'New value', 'Reason'],
+        history.map(function (h) { return [h.at, h.actor, h.what, h.oldValue, h.newValue, h.reason]; })));
+    }
+
+    // ---- Editing ----
+
+    function select(selectId, options, value) {
+      const box = el('select', { id: selectId }, el('option', { value: '', textContent: 'Choose one' }));
+      const known = options.some(function (option) { return option.id === value; });
+      // A sport or person that has since left the list still shows.
+      options.concat(known || !value ? [] : [{ id: value, label: value }]).forEach(function (option) {
+        box.append(el('option', { value: option.id, textContent: option.label }));
+      });
+      box.value = value;
+      return box;
+    }
+
+    function asOptions(list) { return list.map(function (x) { return { id: x, label: x }; }); }
+
+    // Returns {node, read}. read() gives the answer now on the screen.
+    function editor(field) {
+      const label = field.label + (field.required ? '' : ' (optional)');
+      if (field.type === 'grades') return gradesEditor(field, label);
+      if (field.type === 'participation') return participationEditor(field, label);
+      const input = field.type === 'coach' || field.type === 'counselor' ? select(field.name, record.choices[field.type], field.value)
+        : field.type === 'yesNo' ? select(field.name, asOptions(['Yes', 'No']), field.value)
+          : field.type === 'longText' ? el('textarea', { id: field.name, rows: 4, value: field.value })
+            : el('input', { id: field.name, type: 'text', value: field.value });
+      return { node: labeled(field.name, label, input), read: function () { return input.value; } };
+    }
+
+    function gradesEditor(field, label) {
+      const boxes = record.grades.map(function (grade) {
+        return el('input', { type: 'checkbox', value: grade, checked: field.value.includes(grade) });
+      });
+      const choices = el('div', { className: 'choices' });
+      boxes.forEach(function (box) { choices.append(el('label', { className: 'choice' }, box, 'Grade ' + box.value)); });
+      return {
+        node: el('fieldset', { className: 'field' }, el('legend', { textContent: label }), choices),
+        read: function () {
+          return boxes.filter(function (box) { return box.checked; }).map(function (box) { return box.value; });
+        },
+      };
+    }
+
+    function participationEditor(field, label) {
+      const holder = el('div', {});
+      const lines = [];
+      const add = function (value) {
+        const line = { role: select('', asOptions(record.roles), value.role), sport: select('', asOptions(record.choices.sports), value.sport) };
+        line.role.setAttribute('aria-label', 'Role');
+        line.sport.setAttribute('aria-label', 'Sport');
+        const node = el('div', { className: 'row' }, line.role, line.sport, staff.button('Remove', function () {
+          lines.splice(lines.indexOf(line), 1);
+          node.remove();
+        }));
+        lines.push(line);
+        holder.append(node);
+      };
+      field.value.forEach(add);
+      return {
+        node: el('fieldset', { className: 'field' }, el('legend', { textContent: label }), holder,
+          staff.button('Add another', function () { add({ role: '', sport: '' }); })),
+        read: function () {
+          return lines.map(function (line) { return { role: line.role.value, sport: line.sport.value }; });
+        },
+      };
+    }
+
+    function drawEdit() {
+      const message = el('div', {});
+      const reason = el('textarea', { id: 'editReason', rows: 2 });
+      const editors = record.edit.map(function (field) {
+        const made = editor(field);
+        return { name: field.name, before: JSON.stringify(made.read()), node: made.node, read: made.read };
+      });
+      const save = function () {
+        const changes = {};
+        editors.forEach(function (e) {
+          if (JSON.stringify(e.read()) !== e.before) changes[e.name] = e.read();
+        });
+        act('editApplication', [id, changes, reason.value], message);
+      };
+      const nodes = editors.map(function (e) { return e.node; });
+      top.replaceChildren.apply(top, [
+        el('h1', { textContent: 'Edit ' + (record.name || '') + ' · ' + record.applicantId }),
+        el('p', { textContent: 'Essays and the signature cannot be changed here. To let the student change them, move the application back to Draft.' }),
+      ].concat(nodes, labeled('editReason', 'Reason (required, and kept in History)', reason), message,
+        el('div', { className: 'actions' }, staff.button('Save changes', save, true),
+          staff.button('Cancel', function () { drawTop(); window.scrollTo(0, 0); }))));
+      window.scrollTo(0, 0);
+    }
+
+    load();
+  })();
+</script>

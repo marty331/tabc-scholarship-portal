@@ -5,11 +5,13 @@
   <?!= include_('Styles') ?>
 </head>
 <body>
-  <? if (isTest) { ?><div class="banner">TEST site. Do not enter real information.</div><? } ?>
-  <main>
+  <?!= partial_('StaffNav', data) ?>
+  <main class="wide">
     <h1>Scholarship dashboard</h1>
     <p>Hello, <?= data.email ?>. You are signed in as an admin.</p>
-    <p>The applicant list arrives in Milestone 3.</p>
+    <div id="app" data-staff-url="<?= data.staffUrl ?>"><p>Loading applicants…</p></div>
   </main>
+  <?!= include_('StaffScript') ?>
+  <?!= include_('DashboardScript') ?>
 </body>
 </html>

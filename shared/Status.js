@@ -22,8 +22,8 @@ function createDraft_(values, actor) {
   });
 }
 
-/** Moves an application one step forward, saves the changes that go with the move, and records it. */
-function moveForward_(applicantId, toStatus, changes, actor) {
+/** Moves an application one step forward, following the table above. */
+function moveForward_(applicantId, toStatus, changes, actor, reason) {
   withLock_(function () {
     const application = findRow_('Applications', 'applicantId', applicantId);
     if (!application) throw new Error('No application has the ID ' + applicantId + '.');
@@ -31,11 +31,22 @@ function moveForward_(applicantId, toStatus, changes, actor) {
     if (!STATUSES[from] || STATUSES[from].next.indexOf(toStatus) < 0) {
       throw new Error('An application cannot move from ' + from + ' to ' + toStatus + '.');
     }
-    // The status is written last, so a half-finished write never looks submitted.
-    updateRow_('Applications', applicantId, Object.assign({}, changes, { status: toStatus }));
+    changeStatus_(application, toStatus, changes, actor, reason);
+  });
+}
+
+/**
+ * Saves a new status with the changes that go with it, and records the move and its reason.
+ * It does not check whether the move is allowed. The caller does that, inside the same lock.
+ */
+function changeStatus_(application, toStatus, changes, actor, reason) {
+  if (!STATUSES[toStatus]) throw new Error('There is no status named ' + toStatus + '.');
+  withLock_(function () {
+    // The status is written last, so a half-finished write never looks finished.
+    updateRow_('Applications', application.applicantId, Object.assign({}, changes, { status: toStatus }));
     addHistory_({
-      actor: actor, applicantId: applicantId, action: 'STATUS_CHANGED',
-      field: 'status', oldValue: from, newValue: toStatus,
+      actor: actor, applicantId: application.applicantId, action: 'STATUS_CHANGED',
+      field: 'status', oldValue: application.status, newValue: toStatus, reason: reason,
     });
   });
 }
