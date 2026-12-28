@@ -70,6 +70,8 @@ test('a setup fault shows a plain page and logs the details', () => {
   assert.match(s.state.errors[0], /People tab is missing/);
 });
 
+const ADMIN_ONLY = ['getDashboard', 'getApplication', 'markNotEligible', 'editApplication', 'moveStatus', 'resendEmail',
+  'getProgramNotes', 'addNote', 'editNote', 'deleteNote'];
 const OWNER_ONLY = ['setupSheet', 'loadSampleData', 'clearSampleData', 'testEmail', 'testRoundTrip'];
 
 test('script-editor functions refuse everyone but the owner', () => {
@@ -78,6 +80,16 @@ test('script-editor functions refuse everyone but the owner', () => {
   for (const active of ['admin@club.example', '']) {
     s.state.active = active;
     for (const name of OWNER_ONLY) assert.throws(() => s.app[name](), /Only the script owner/, name);
+  }
+  assert.equal(JSON.stringify(s.state.sheets), before);
+});
+
+test('admin functions refuse anyone who is not an admin, and change nothing', () => {
+  const s = readyStaff();
+  const before = JSON.stringify(s.state.sheets);
+  for (const active of ['other@club.example', '']) {
+    s.state.active = active;
+    for (const name of ADMIN_ONLY) assert.throws(() => s.app[name]('PROGRAM', 'x', 'x'), (err) => err.refused, name);
   }
   assert.equal(JSON.stringify(s.state.sheets), before);
 });
@@ -114,5 +126,5 @@ test('every staff function a page could call starts with a guard', () => {
       }
     }
   }
-  assert.deepEqual(found.sort(), ['doGet', ...OWNER_ONLY].sort());
+  assert.deepEqual(found.sort(), ['doGet', ...OWNER_ONLY, ...ADMIN_ONLY].sort());
 });

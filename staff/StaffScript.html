@@ -1,0 +1,96 @@
+<script>
+  // Helpers for every staff page. Text is always added with textContent, never as HTML.
+  const staff = (function () {
+    function el(tag, props) {
+      const node = document.createElement(tag);
+      Object.keys(props || {}).forEach(function (key) {
+        if (key === 'on') Object.keys(props.on).forEach(function (type) { node.addEventListener(type, props.on[type]); });
+        else if (key in node) node[key] = props[key];
+        else node.setAttribute(key, props[key]);
+      });
+      Array.prototype.slice.call(arguments, 2).forEach(function (child) {
+        if (child) node.append(child);
+      });
+      return node;
+    }
+
+    function button(text, onPress, primary) {
+      return el('button', { type: 'button', textContent: text, className: primary ? 'primary' : '', on: { click: onPress } });
+    }
+
+    // Buttons stay off while the server works, so a double press sends one request.
+    function call(name, args, onReply) {
+      const off = Array.prototype.filter.call(document.querySelectorAll('button'), function (b) { return !b.disabled; });
+      off.forEach(function (b) { b.disabled = true; });
+      const finish = function (reply) {
+        off.forEach(function (b) { b.disabled = false; });
+        onReply(reply);
+      };
+      google.script.run
+        .withSuccessHandler(finish)
+        .withFailureHandler(function () {
+          finish({ ok: false, message: 'That did not work. Check that you are still signed in as an admin, then reload the page.' });
+        })[name].apply(null, args);
+    }
+
+    function notice(text, bad) {
+      return el('div', { className: bad ? 'notice bad' : 'notice', role: bad ? 'alert' : 'status' }, el('p', { textContent: text }));
+    }
+
+    function failed(message, retry) {
+      return el('div', {}, notice(message, true), button('Try again', retry));
+    }
+
+    function table(headings, rows) {
+      return el('div', { className: 'scroll' }, el('table', {},
+        el('thead', {}, row('th', headings)),
+        rows.reduce(function (body, cells) { body.append(row('td', cells)); return body; }, el('tbody', {}))));
+    }
+
+    function row(tag, cells) {
+      return cells.reduce(function (tr, cell) {
+        tr.append(cell instanceof Node ? el(tag, {}, cell) : el(tag, { className: 'typed', textContent: cell }));
+        return tr;
+      }, el('tr', {}));
+    }
+
+    // Shows notes with Add, Edit and Delete. onChange receives each reply that changed something.
+    function notesBox(scope, notes, onChange) {
+      const box = el('div', {});
+      const message = el('div', {});
+      const send = function (name, args) {
+        call(name, args, function (reply) {
+          if (!reply.ok) return message.replaceChildren(notice(reply.message, true));
+          box.replaceWith(notesBox(scope, reply.notes, onChange));
+          if (onChange) onChange(reply);
+        });
+      };
+      const typed = el('textarea', { id: 'newNote', rows: 3 });
+      box.append(message, el('div', { className: 'field' }, el('label', { htmlFor: 'newNote', textContent: 'New note' }), typed,
+        button('Add note', function () { send('addNote', [scope, typed.value]); })));
+      if (!notes.length) box.append(el('p', { textContent: 'No notes yet.' }));
+      notes.forEach(function (note) {
+        const card = el('div', { className: 'card' });
+        const show = function () {
+          card.replaceChildren(
+            el('p', { className: 'note', textContent: note.author + ' · ' + note.created + (note.edited ? ' · edited ' + note.edited : '') }),
+            el('p', { className: 'typed', textContent: note.text }),
+            el('div', { className: 'row' }, button('Edit', edit), button('Delete', function () {
+              if (window.confirm('Delete this note? Its text stays in History.')) send('deleteNote', [note.noteId]);
+            })));
+        };
+        const edit = function () {
+          const text = el('textarea', { rows: 4, value: note.text, 'aria-label': 'Edit note' });
+          card.replaceChildren(text, el('div', { className: 'row' },
+            button('Save note', function () { send('editNote', [note.noteId, text.value]); }, true), button('Cancel', show)));
+          text.focus();
+        };
+        show();
+        box.append(card);
+      });
+      return box;
+    }
+
+    return { el: el, button: button, call: call, notice: notice, failed: failed, table: table, notesBox: notesBox };
+  })();
+</script>

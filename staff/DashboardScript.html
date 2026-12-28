@@ -1,0 +1,44 @@
+<script>
+  // The counts, the search box and the applicant list. The server does the filtering.
+  (function () {
+    const el = staff.el;
+    const app = document.getElementById('app');
+    const filter = { status: '', search: '' };
+
+    function load() {
+      staff.call('getDashboard', [filter], function (reply) {
+        app.replaceChildren(reply.ok ? draw(reply) : staff.failed(reply.message, load));
+      });
+    }
+
+    function draw(reply) {
+      const counts = el('div', { className: 'counts', role: 'group', 'aria-label': 'Filter by status' });
+      [{ key: '', label: 'All', count: reply.total }].concat(reply.counts).forEach(function (item) {
+        const pick = staff.button(item.label + ': ' + item.count, function () { filter.status = item.key; load(); });
+        pick.setAttribute('aria-pressed', String(filter.status === item.key));
+        counts.append(pick);
+      });
+
+      const search = el('input', { type: 'text', id: 'search', value: filter.search });
+      const form = el('form', { className: 'search', on: { submit: function (event) {
+        event.preventDefault();
+        filter.search = search.value;
+        load();
+      } } }, el('label', { htmlFor: 'search', textContent: 'Name or applicant ID' }), search,
+      el('button', { type: 'submit', className: 'primary', textContent: 'Search' }),
+      filter.search && staff.button('Clear', function () { filter.search = ''; load(); }));
+
+      const rows = reply.applicants.map(function (a) {
+        const link = el('a', { textContent: a.applicantId,
+          href: app.dataset.staffUrl + '?p=record&id=' + encodeURIComponent(a.applicantId) });
+        return [link, a.name || '(no name yet)', a.sport, a.counselor, a.coach, a.statusLabel,
+          a.onHold ? el('span', { className: 'hold', textContent: 'On hold' }) : '', a.updated];
+      });
+      return el('div', {}, counts, form,
+        el('p', { role: 'status', textContent: 'Showing ' + rows.length + ' of ' + reply.total + ' applicants.' }),
+        rows.length ? staff.table(['ID', 'Name', 'Sport', 'Counselor', 'Head coach', 'Status', 'Hold', 'Last update'], rows) : null);
+    }
+
+    load();
+  })();
+</script>

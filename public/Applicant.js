@@ -16,7 +16,7 @@ function startOrResume(email, noFullScholarship) {
     if (open && noFullScholarship !== true) {
       stop_('Check the box to confirm you are not receiving a full scholarship.');
     }
-    const publicUrl = requiredProperty_('PUBLIC_URL');
+    requiredProperty_('PUBLIC_URL'); // Stops here, before anything is saved, if links cannot be built.
 
     // One lock covers the whole step, so two quick presses make one application and one email.
     withLock_(function () {
@@ -27,11 +27,7 @@ function startOrResume(email, noFullScholarship) {
         application = newApplication_(address, settings);
         createDraft_(application, APPLICANT);
       }
-      sendEmail_('RESUME_LINK', address, {
-        applicantId: application.applicantId,
-        link: applicationLink_(publicUrl, application.resumeToken),
-        deadline: formatDeadline_(settingDate_(settings.APPLICATIONS_CLOSE)),
-      }, { actor: APPLICANT, applicantId: application.applicantId });
+      sendResumeLink_(application, settings, APPLICANT);
     });
     return { ok: true };
   });
@@ -96,27 +92,9 @@ function submitApplication(token, rev, signoff) {
     });
 
     // Only the request that changed the status gets here with isNew, so there is one email.
-    if (result.isNew) sendConfirmation_(result.submitted, result.view);
+    if (result.isNew) sendConfirmation_(result.submitted, APPLICANT);
     return { ok: true, view: result.view };
   });
-}
-
-/** Runs the work and turns any refusal or fault into a plain reply. Details go to the server log only. */
-function reply_(work) {
-  try {
-    return work();
-  } catch (err) {
-    if (err && err.reply) return err.reply;
-    console.error(hideTokens_(String((err && err.stack) || err)));
-    return { ok: false, message: 'Something went wrong. Please wait a minute and try again.' };
-  }
-}
-
-/** Refuses a request with a message the student can act on. */
-function stop_(message, extra) {
-  const err = new Error(message);
-  err.reply = Object.assign({ ok: false, message: message }, extra);
-  throw err;
 }
 
 /** Returns the application for a private link key, or null. Blank and malformed keys never match. */
@@ -201,10 +179,6 @@ function nextApplicantId_(cycle) {
   return prefix + String(highest + 1).padStart(4, '0');
 }
 
-function applicationLink_(publicUrl, token) {
-  return publicUrl + '?p=apply&t=' + token;
-}
-
 /** Everything the page needs. It leaves out the private link key and any status after "submitted". */
 function applicationView_(application, settings) {
   const submitted = application.status !== 'DRAFT';
@@ -241,34 +215,4 @@ function applicationView_(application, settings) {
     };
   }
   return view;
-}
-
-/** Keeps a chosen coach or counselor readable on the confirmation after they leave the active list. */
-function keepChosenPeople_(choices, application) {
-  [['coach', application.coachId], ['counselor', application.counselorId]].forEach(function (pair) {
-    const listed = choices[pair[0]].some(function (choice) { return choice.id === pair[1]; });
-    const person = listed ? null : findRow_('People', 'personId', pair[1]);
-    if (person) choices[pair[0]].push(personChoice_(person));
-  });
-}
-
-/** Emails a short summary and the private link. The full answers stay on the page. */
-function sendConfirmation_(application, view) {
-  const nameOf = function (list, id) {
-    const match = list.filter(function (choice) { return choice.id === id; })[0];
-    return match ? match.label : '';
-  };
-  sendEmail_('SUBMITTED', application.email, {
-    name: application.fullName,
-    applicantId: application.applicantId,
-    summary: [
-      'Submitted: ' + view.submittedAt,
-      'Planned school: ' + application.collegePlan,
-      'Head coach: ' + nameOf(view.choices.coach, application.coachId),
-      'Counselor: ' + nameOf(view.choices.counselor, application.counselorId),
-      '',
-      'Use your private link to see or print all of your answers:',
-      applicationLink_(requiredProperty_('PUBLIC_URL'), application.resumeToken),
-    ].join('\n'),
-  }, { actor: APPLICANT, applicantId: application.applicantId });
 }

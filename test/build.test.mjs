@@ -25,7 +25,7 @@ test('the public build has no staff code', (t) => {
   assert.equal(status, 0);
   const files = readdirSync(join(dir, 'dist', 'public'));
   const code = files.map((f) => readFileSync(join(dir, 'dist', 'public', f), 'utf8')).join('\n');
-  for (const name of ['requireAdmin_', 'requireOwner_', 'setupSheet', 'loadSampleData']) {
+  for (const name of ['requireAdmin_', 'requireOwner_', 'setupSheet', 'loadSampleData', 'getDashboard', 'moveStatus', 'editNote']) {
     assert.ok(!code.includes(`function ${name}`), name);
   }
   assert.ok(existsSync(join(dir, 'dist', 'staff', 'SampleData.js')));

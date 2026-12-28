@@ -87,6 +87,15 @@ function personChoice_(person) {
   return { id: String(person.personId), label: String(person.name) + (sport ? ' (' + sport + ')' : '') };
 }
 
+/** Keeps a chosen coach or counselor readable on the confirmation after they leave the active list. */
+function keepChosenPeople_(choices, application) {
+  [['coach', application.coachId], ['counselor', application.counselorId]].forEach(function (pair) {
+    const listed = choices[pair[0]].some(function (choice) { return choice.id === pair[1]; });
+    const person = listed ? null : findRow_('People', 'personId', pair[1]);
+    if (person) choices[pair[0]].push(personChoice_(person));
+  });
+}
+
 /** Turns a saved cell into what the form shows: a list for grades and participation, otherwise text. */
 function formValue_(field, cell) {
   const text = String(cell === null || cell === undefined ? '' : cell);
@@ -169,30 +178,39 @@ function checkDraft_(fields, choices) {
   return { cells: cells, problems: problems };
 }
 
+/** What is wrong with one finished answer, or '' if nothing is. */
+function answerProblem_(field, value, choices) {
+  const result = checkField_(field, value, choices);
+  if (result.problem) return result.problem;
+  if (field.required && result.cell.trim() === '') return 'This is required.';
+  if (field.type === 'participation' && value.some(function (row) { return !row.role || !row.sport; })) {
+    return 'Pick both a role and a sport on every line.';
+  }
+  if (field.type === 'essay' && countWords_(value) > ESSAY_MAX_WORDS) {
+    return 'Use ' + ESSAY_MAX_WORDS + ' words or less. This has ' + countWords_(value) + '.';
+  }
+  return '';
+}
+
+/** Parent #2 is optional, but needs both a name and an email. Returns a list of problems. */
+function parentTwoProblems_(application) {
+  if (Boolean(application.parent2Name) === Boolean(application.parent2Email)) return [];
+  return [{ field: application.parent2Name ? 'parent2Email' : 'parent2Name', page: 1,
+    message: 'Parent #2: Enter both a name and an email, or leave both blank.' }];
+}
+
 /** Every reason a saved application cannot be submitted, all at once. */
 function submissionProblems_(application, choices) {
   const problems = [];
   FORM_FIELDS.forEach(function (field) {
     const value = formValue_(field, application[field.name]);
-    const result = checkField_(field, value, choices);
-    if (result.problem) {
-      problems.push(problem_(field, result.problem));
-    } else if (field.required && result.cell.trim() === '') {
-      problems.push(problem_(field, 'This is required.'));
-    } else if (field.type === 'participation' &&
-        value.some(function (row) { return !row.role || !row.sport; })) {
-      problems.push(problem_(field, 'Pick both a role and a sport on every line.'));
-    } else if (field.type === 'essay' && countWords_(value) > ESSAY_MAX_WORDS) {
-      problems.push(problem_(field, 'Use ' + ESSAY_MAX_WORDS + ' words or less. This has ' + countWords_(value) + '.'));
-    } else if (field.name === 'fullScholarship' && result.cell === 'Yes') {
-      problems.push(problem_(field, 'Students receiving a full academic or athletic scholarship cannot apply.'));
+    let message = answerProblem_(field, value, choices);
+    if (!message && field.name === 'fullScholarship' && value.trim() === 'Yes') {
+      message = 'Students receiving a full academic or athletic scholarship cannot apply.';
     }
+    if (message) problems.push(problem_(field, message));
   });
-  if (Boolean(application.parent2Name) !== Boolean(application.parent2Email)) {
-    problems.push({ field: application.parent2Name ? 'parent2Email' : 'parent2Name', page: 1,
-      message: 'Parent #2: Enter both a name and an email, or leave both blank.' });
-  }
-  return problems;
+  return problems.concat(parentTwoProblems_(application));
 }
 
 /** Checks page 5: the three boxes, the signature, and that the wording shown is still the current wording. */

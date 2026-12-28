@@ -21,6 +21,8 @@ const SIGNOFF = { noAi: true, accuracy: true, terms: true, signatureName: ' Fake
 function site() {
   const s = readyStaff();
   s.app.loadSampleData();
+  // Keep the sample coaches and counselors only, so each test starts without applications.
+  for (const tab of ['Applications', 'References', 'History']) s.sheet(tab).cells.length = 1;
   const p = publicWith(s);
   return {
     ...p,
@@ -264,7 +266,8 @@ test('only Status.js sets a status, moves follow the table, and pages never use 
     for (const file of readdirSync(join(ROOT, folder))) {
       const code = readFileSync(join(ROOT, folder, file), 'utf8');
       assert.ok(!/innerHTML|insertAdjacentHTML|document\.write/.test(code), file);
-      if (file !== 'Status.js') assert.ok(!/\bstatus: /.test(code), file);
+      // Sample data is the one exception: it fills TEST with applicants in every status.
+      if (file.endsWith('.js') && !['Status.js', 'SampleData.js'].includes(file)) assert.ok(!/\bstatus: /.test(code), file);
     }
   }
 });

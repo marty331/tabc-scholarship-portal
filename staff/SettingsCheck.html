@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <?!= include_('Styles') ?>
+</head>
+<body>
+  <?!= partial_('StaffNav', data) ?>
+  <main>
+    <h1>Settings check</h1>
+    <p>This page only checks. To fix something, change it in the
+      <a href="<?= data.sheetUrl ?>" target="_blank" rel="noopener">Google Sheet</a>, then reload.</p>
+    <? data.groups.forEach(function (group) { ?>
+      <h2><?= group.title ?></h2>
+      <table>
+        <tr><th>Item</th><th>Result</th></tr>
+        <? group.items.forEach(function (item) { ?>
+          <tr>
+            <td><?= item.name ?></td>
+            <td><? if (item.ok) { ?>Ready<? } else { ?><span class="hold">Needs attention</span><? } ?></td>
+          </tr>
+        <? }); ?>
+      </table>
+    <? }); ?>
+  </main>
+</body>
+</html>

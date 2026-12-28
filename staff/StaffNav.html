@@ -1,0 +1,6 @@
+<? if (env_() === 'TEST') { ?><div class="banner">TEST site. Do not enter real information.</div><? } ?>
+<nav class="menu" aria-label="Staff pages">
+  <a href="<?= data.staffUrl ?>">Applicants</a>
+  <a href="<?= data.staffUrl ?>?p=notes">Program notes</a>
+  <a href="<?= data.staffUrl ?>?p=settings">Settings check</a>
+</nav>

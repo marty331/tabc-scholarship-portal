@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <?!= include_('Styles') ?>
+</head>
+<body>
+  <?!= partial_('StaffNav', data) ?>
+  <main>
+    <h1>Program notes</h1>
+    <p>Notes about the whole cycle. Notes about one student belong on that student’s record.</p>
+    <div id="app"><p>Loading notes…</p></div>
+  </main>
+  <?!= include_('StaffScript') ?>
+  <script>
+    (function () {
+      const app = document.getElementById('app');
+      const load = function () {
+        staff.call('getProgramNotes', [], function (reply) {
+          app.replaceChildren(reply.ok ? staff.notesBox('PROGRAM', reply.notes)
+            : staff.failed(reply.message, load));
+        });
+      };
+      load();
+    })();
+  </script>
+</body>
+</html>
