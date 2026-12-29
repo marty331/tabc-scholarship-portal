@@ -9,7 +9,7 @@ const SETTING_KEYS = [
 ];
 const DATE_SETTINGS = ['APPLICATIONS_OPEN', 'APPLICATIONS_CLOSE', 'REFERENCES_CLOSE'];
 const NUMBER_SETTINGS = ['REMINDER_AFTER_DAYS', 'REMINDER_MAX', 'MAX_START_EMAILS_PER_DAY', 'LONG_TEXT_MAX'];
-const JSON_LIST_SETTINGS = ['COACH_QUESTIONS', 'MEMORIAL_AWARDS'];
+const JSON_LIST_SETTINGS = ['MEMORIAL_AWARDS'];
 
 /** All settings as {key: value}, exactly as the Sheet returns them. */
 function readSettings_() {
@@ -45,6 +45,7 @@ function settingProblems_(settings) {
     if (value === undefined || value === null || String(value).trim() === '') return true;
     if (DATE_SETTINGS.indexOf(key) >= 0) return settingDate_(value) === null;
     if (NUMBER_SETTINGS.indexOf(key) >= 0) return !(Number(value) >= 0);
+    if (key === 'COACH_QUESTIONS') return coachQuestions_(settings) === null;
     if (JSON_LIST_SETTINGS.indexOf(key) >= 0) {
       try {
         const list = JSON.parse(value);
@@ -66,4 +67,9 @@ function applicationsOpen_(settings, now) {
 
 function formatDeadline_(date) {
   return Utilities.formatDate(date, TIME_ZONE, "EEEE, MMMM d, yyyy 'at' h:mm a") + ' Central time';
+}
+
+function referencesOpen_(settings, now) {
+  const close = settingDate_(settings.REFERENCES_CLOSE);
+  return close !== null && now.getTime() <= close.getTime();
 }

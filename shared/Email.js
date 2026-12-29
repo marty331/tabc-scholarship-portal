@@ -94,3 +94,25 @@ function sendConfirmation_(application, actor) {
     ].join('\n'),
   }, { actor: actor, applicantId: application.applicantId });
 }
+
+/** Emails a counselor or coach their private link. templateKey is a request or a reminder. */
+function sendReferenceEmail_(templateKey, reference, application, settings, actor) {
+  return sendEmail_(templateKey, reference.personEmail, {
+    personName: reference.personName,
+    name: application.fullName,
+    link: requiredProperty_('PUBLIC_URL') + '?p=ref&t=' + reference.token,
+    deadline: formatDeadline_(settingDate_(settings.REFERENCES_CLOSE)),
+  }, { actor: actor, applicantId: application.applicantId });
+}
+
+/** Tells every active admin that an application is on hold. It carries only the applicant ID, not the reason. */
+function sendHoldAlerts_(applicantId, actor) {
+  const words = { applicantId: applicantId };
+  const staffUrl = PropertiesService.getScriptProperties().getProperty('STAFF_URL');
+  // Without STAFF_URL the email fails and History says why. The counselor's answers are already saved.
+  if (staffUrl) words.staffLink = staffUrl.trim() + '?p=record&id=' + encodeURIComponent(applicantId);
+  readRows_('People').filter(function (person) { return person.role === 'ADMIN' && isActive_(person.active); })
+    .map(function (person) { return String(person.email).trim().toLowerCase(); })
+    .filter(function (email, i, all) { return all.indexOf(email) === i; })
+    .forEach(function (email) { sendEmail_('HOLD_ALERT', email, words, { actor: actor, applicantId: applicantId }); });
+}

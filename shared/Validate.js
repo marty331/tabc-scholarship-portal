@@ -229,3 +229,88 @@ function signoffProblems_(signoff, settings) {
   }
   return problems;
 }
+
+/** Reads saved JSON, or returns the fallback if the cell is blank or was damaged by hand. */
+function parsed_(cell, fallback) {
+  try {
+    return cell ? JSON.parse(cell) : fallback;
+  } catch (err) {
+    return fallback;
+  }
+}
+
+/** Lists an applicant's sports, each once. */
+function sportsText_(application) {
+  return parsed_(application.participation, []).map(function (row) { return row.sport; })
+    .filter(function (sport, i, all) { return sport && all.indexOf(sport) === i; }).join(', ');
+}
+
+
+const REFERENCE_TEXT_MAX = 1500;
+const MAX_GPA = 6;
+
+/** The coach questions from Settings, or null if any of them is incomplete or repeated. */
+function coachQuestions_(settings) {
+  const list = parsed_(settings.COACH_QUESTIONS, null);
+  const valid = Array.isArray(list) && list.length > 0 && list.every(function (question, i) {
+    return question && typeof question.key === 'string' && question.key &&
+      typeof question.label === 'string' && question.label.trim() &&
+      ['RATING_1_TO_5', 'TEXT'].indexOf(question.type) >= 0 &&
+      list.findIndex(function (other) { return other && other.key === question.key; }) === i;
+  });
+  return valid ? list : null;
+}
+
+/** What a counselor or coach is asked. The optional comment and the accuracy box are added by the page. */
+function referenceQuestions_(role, settings) {
+  if (role === 'COACH') {
+    return coachQuestions_(settings).map(function (question) {
+      return { key: question.key, label: question.label, type: question.type };
+    });
+  }
+  return [
+    { key: 'academicEligible', label: 'Academic eligibility met?', type: 'YES_NO' },
+    { key: 'weightedGpa', label: 'Weighted GPA, a number from 0 to 6', type: 'GPA' },
+    { key: 'behaviorEligible', label: 'Behavior eligibility met?', type: 'YES_NO' },
+  ];
+}
+
+/** Checks one reference answer. Returns {value} to save, or {problem}. */
+function checkReferenceAnswer_(question, given) {
+  const text = typeof given === 'string' ? given.trim() : '';
+  if (!text) return { problem: 'This is required.' };
+  if (question.type === 'YES_NO') {
+    return text === 'Yes' || text === 'No' ? { value: text } : { problem: 'Choose Yes or No.' };
+  }
+  if (question.type === 'GPA') {
+    const valid = /^\d{1,2}(\.\d{1,4})?$/.test(text) && Number(text) <= MAX_GPA;
+    return valid ? { value: Number(text) } : { problem: 'Enter a number from 0 to ' + MAX_GPA + ', such as 4.25.' };
+  }
+  if (question.type === 'RATING_1_TO_5') {
+    return /^[1-5]$/.test(text) ? { value: Number(text) } : { problem: 'Choose a number from 1 to 5.' };
+  }
+  return text.length <= REFERENCE_TEXT_MAX ? { value: text }
+    : { problem: 'Use ' + REFERENCE_TEXT_MAX + ' characters or fewer.' };
+}
+
+/** Checks a whole reference form. given: {answers, comment, attested}. Returns {cells, problems}. */
+function checkReference_(role, given, settings) {
+  const form = given && typeof given === 'object' ? given : {};
+  const answers = form.answers && typeof form.answers === 'object' ? form.answers : {};
+  const values = {};
+  const problems = [];
+  referenceQuestions_(role, settings).forEach(function (question) {
+    const result = checkReferenceAnswer_(question, answers[question.key]);
+    if (result.problem) problems.push({ field: question.key, message: question.label + ': ' + result.problem });
+    else values[question.key] = result.value;
+  });
+  const comment = typeof form.comment === 'string' ? form.comment.trim() : '';
+  if (comment.length > REFERENCE_TEXT_MAX) {
+    problems.push({ field: 'comment', message: 'Comment: Use ' + REFERENCE_TEXT_MAX + ' characters or fewer.' });
+  }
+  if (form.attested !== true) {
+    problems.push({ field: 'attested', message: 'Check the box to confirm the information is accurate.' });
+  }
+  const cells = role === 'COACH' ? { coachAnswers: JSON.stringify(values) } : values;
+  return { cells: Object.assign({}, cells, { comment: comment }), problems: problems };
+}

@@ -1,0 +1,142 @@
+<script>
+  // Draws the counselor or coach form, and the read-only answers after it is submitted.
+  // Text is always added with textContent, never as HTML, and nothing is written to the console.
+  (function () {
+    const app = document.getElementById('app');
+    const token = app.dataset.token;
+
+    function el(tag, props) {
+      const node = document.createElement(tag);
+      Object.keys(props || {}).forEach(function (key) {
+        if (key in node) node[key] = props[key];
+        else node.setAttribute(key, props[key]);
+      });
+      Array.prototype.slice.call(arguments, 2).forEach(function (child) {
+        if (child) node.append(child);
+      });
+      return node;
+    }
+
+    function button(text, onPress, primary) {
+      const node = el('button', { type: 'button', textContent: text, className: primary ? 'primary' : '' });
+      node.addEventListener('click', onPress);
+      return node;
+    }
+
+    // Buttons stay off while the server works, so a double press sends one form.
+    function call(name, args, onReply) {
+      const finish = function (reply) {
+        app.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+        onReply(reply);
+      };
+      app.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+      google.script.run.withSuccessHandler(finish).withFailureHandler(function () {
+        finish({ ok: false, message: 'We could not reach the site. Your answers are still on this page. Please try again.' });
+      })[name].apply(null, args);
+    }
+
+    function load() {
+      call('loadReference', [token], function (reply) {
+        if (reply.ok) return draw(reply.view);
+        app.replaceChildren(el('h1', { textContent: 'We could not open this form' }),
+          el('p', { textContent: reply.message }), button('Try again', load));
+      });
+    }
+
+    function details(pairs) {
+      return pairs.reduce(function (list, pair) {
+        list.append(el('dt', { textContent: pair.label }),
+          el('dd', { className: 'typed', textContent: pair.text.trim() ? pair.text : '(blank)' }));
+        return list;
+      }, el('dl', {}));
+    }
+
+    function draw(view) {
+      const top = [el('h1', { textContent: view.title, tabIndex: -1 }), el('div', { className: 'card' }, details(view.student))];
+      if (view.submitted) {
+        top.push(el('p', { className: 'notice', role: 'status',
+          textContent: 'Thank you. This form was submitted ' + view.submittedAt + ' and can no longer be changed.' }),
+        el('h2', { textContent: 'Your answers' }), details(view.answers));
+      } else if (!view.open) {
+        top.push(el('p', { className: 'notice', textContent: 'This form is not accepting answers right now. Questions? Email ' +
+          view.contactEmail + '.' }));
+      } else {
+        top.push(drawForm(view));
+      }
+      app.replaceChildren.apply(app, top);
+      window.scrollTo(0, 0);
+      app.querySelector('h1').focus();
+    }
+
+    // Returns {node, read}. read() gives the answer now on the screen, as text.
+    function drawQuestion(question) {
+      const options = { YES_NO: ['Yes', 'No'], RATING_1_TO_5: ['1', '2', '3', '4', '5'] }[question.type];
+      if (!options) {
+        const input = question.type === 'GPA' ? el('input', { id: question.key, type: 'text', inputMode: 'decimal' })
+          : el('textarea', { id: question.key, rows: 4 });
+        return {
+          node: el('div', { className: 'field' }, el('label', { htmlFor: question.key, textContent: question.label }), input),
+          read: function () { return input.value; },
+        };
+      }
+      const inputs = options.map(function (option) {
+        return el('input', { type: 'radio', name: question.key, value: option });
+      });
+      const choices = inputs.reduce(function (box, input) {
+        box.append(el('label', { className: 'choice' }, input, input.value));
+        return box;
+      }, el('div', { className: 'choices' }));
+      return {
+        node: el('fieldset', { className: 'field' }, el('legend', { textContent: question.label }),
+          question.type === 'RATING_1_TO_5' && el('p', { className: 'note', textContent: '1 is lowest, 5 is highest' }), choices),
+        read: function () {
+          const picked = inputs.find(function (input) { return input.checked; });
+          return picked ? picked.value : '';
+        },
+      };
+    }
+
+    function drawForm(view) {
+      const message = el('div', {});
+      const questions = view.questions.map(function (question) {
+        return Object.assign({ key: question.key }, drawQuestion(question));
+      });
+      const comment = el('textarea', { id: 'referenceComment', rows: 4 });
+      const attested = el('input', { type: 'checkbox', id: 'attested' });
+      const form = el('form', { noValidate: true });
+      form.addEventListener('submit', function (event) { event.preventDefault(); });
+
+      const send = function () {
+        const answers = {};
+        questions.forEach(function (question) { answers[question.key] = question.read(); });
+        const sent = { answers: answers, comment: comment.value, attested: attested.checked };
+        call('submitReference', [token, sent], function (reply) {
+          if (reply.ok) return draw(reply.view);
+          const box = el('div', { className: 'notice bad', role: 'alert' }, el('p', { textContent: reply.message }));
+          if (reply.problems) {
+            box.append(reply.problems.reduce(function (list, p) {
+              list.append(el('li', { textContent: p.message }));
+              return list;
+            }, el('ul', {})));
+          }
+          if (reply.reload) box.append(button('Reload this form', load));
+          message.replaceChildren(box);
+          message.scrollIntoView({ block: 'nearest' });
+        });
+      };
+
+      form.append(el('p', { textContent: 'Hello, ' + view.personName + '. Please complete this form by ' + view.deadline +
+        '. It is not saved until you press Submit.' }));
+      questions.forEach(function (question) { form.append(question.node); });
+      form.append(
+        el('div', { className: 'field' }, el('label', { htmlFor: 'referenceComment', textContent: 'Comment (optional)' }),
+          el('p', { className: 'note', textContent: 'Please do not use the student’s name in any written answer.' }), comment),
+        el('div', { className: 'field' }, el('label', { className: 'choice' }, attested,
+          'The information I entered is accurate to the best of my knowledge')),
+        message, el('div', { className: 'actions' }, button('Submit', send, true)));
+      return form;
+    }
+
+    load();
+  })();
+</script>

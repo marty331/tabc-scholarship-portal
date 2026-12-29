@@ -71,8 +71,10 @@ test('a setup fault shows a plain page and logs the details', () => {
 });
 
 const ADMIN_ONLY = ['getDashboard', 'getApplication', 'markNotEligible', 'editApplication', 'moveStatus', 'resendEmail',
-  'getProgramNotes', 'addNote', 'editNote', 'deleteNote'];
-const OWNER_ONLY = ['setupSheet', 'loadSampleData', 'clearSampleData', 'testEmail', 'testRoundTrip'];
+  'getProgramNotes', 'addNote', 'editNote', 'deleteNote',
+  'verifyEligibility', 'changeReference', 'waiveReference', 'clearHold'];
+const TEST_ONLY = ['loadSampleData', 'clearSampleData', 'testEmail', 'testRoundTrip'];
+const OWNER_ONLY = ['setupSheet', 'installTriggers', ...TEST_ONLY];
 
 test('script-editor functions refuse everyone but the owner', () => {
   const s = readyStaff();
@@ -98,7 +100,7 @@ test('1.8 sample functions refuse in LIVE, even with TEST email settings', () =>
   const s = readyStaff();
   const before = JSON.stringify(s.state.sheets);
   s.state.properties.ENV = 'LIVE';
-  for (const name of OWNER_ONLY.slice(1)) assert.throws(() => s.app[name](), /only runs in TEST/, name);
+  for (const name of TEST_ONLY) assert.throws(() => s.app[name](), /only runs in TEST/, name);
   assert.equal(JSON.stringify(s.state.sheets), before);
 });
 
@@ -121,10 +123,16 @@ test('every staff function a page could call starts with a guard', () => {
       for (const [, name, body] of code.matchAll(/^function (\w+)\([^)]*\) \{\n([\s\S]*?)^\}/gm)) {
         if (name.endsWith('_')) continue;
         found.push(name);
+        // The timer has no signed-in admin. The spec lets this one skip the check: no input, no output.
+        if (name === 'sendReminders') {
+          assert.match(code, /^function sendReminders\(\) \{/m);
+          assert.ok(!/^  return/m.test(body));
+          continue;
+        }
         const first = body.trim().replace(/^try \{\s*/, '').split('\n')[0];
         assert.match(first, /^(const \w+ = )?require(Admin|Owner)_\(\);$/, `${folder}/${file} ${name}`);
       }
     }
   }
-  assert.deepEqual(found.sort(), ['doGet', ...OWNER_ONLY, ...ADMIN_ONLY].sort());
+  assert.deepEqual(found.sort(), ['doGet', 'sendReminders', ...OWNER_ONLY, ...ADMIN_ONLY].sort());
 });

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <?!= include_('Styles') ?>
+</head>
+<body>
+  <? if (isTest) { ?><div class="banner">TEST site. Do not enter real information.</div><? } ?>
+  <main id="app" data-token="<?= data.token ?>">
+    <p>Loading the form…</p>
+  </main>
+  <noscript><p class="banner">This page needs JavaScript.</p></noscript>
+  <?!= include_('ReferenceScript') ?>
+</body>
+</html>

@@ -50,3 +50,67 @@ function changeStatus_(application, toStatus, changes, actor, reason) {
     });
   });
 }
+
+/** rev goes up by 1 on every save, so a tab the student left open must reload. */
+function saveStamp_(application) {
+  return { rev: Number(application.rev) + 1, updatedAt: new Date() };
+}
+
+
+/** The two references each application needs. */
+const REFERENCE_ROLES = {
+  COUNSELOR: { label: 'Counselor', column: 'counselorId', template: 'COUNSELOR_REQUEST' },
+  COACH: { label: 'Head coach', column: 'coachId', template: 'COACH_REQUEST' },
+};
+
+/** The request that counts now for one role, or null. Replaced requests never count. */
+function currentReference_(applicantId, role) {
+  const rows = readRows_('References').filter(function (row) {
+    return row.applicantId === applicantId && row.role === role && row.status !== 'REPLACED';
+  });
+  return rows.length ? rows[rows.length - 1] : null;
+}
+
+function referenceDone_(reference) {
+  return Boolean(reference) && (reference.status === 'SUBMITTED' || reference.status === 'WAIVED');
+}
+
+/** Adds a request with a new private link, copying the person's details, and records it. Returns the new row. */
+function addReference_(applicantId, role, person, actor) {
+  const reference = {
+    referenceId: Utilities.getUuid(), applicantId: applicantId, role: role,
+    personId: person.personId, personName: person.name, personEmail: String(person.email).trim(),
+    token: Utilities.getUuid() + Utilities.getUuid(), status: 'SENT', sentAt: new Date(), reminderCount: 0,
+  };
+  withLock_(function () {
+    addRow_('References', reference);
+    addHistory_({ actor: actor, applicantId: applicantId, action: 'REFERENCE_REQUESTED', field: role,
+      newValue: person.name });
+  });
+  return reference;
+}
+
+/** Saves a reference's new status with the changes that go with it, and records it with any reason. */
+function changeReferenceStatus_(reference, toStatus, changes, actor, reason) {
+  withLock_(function () {
+    updateRow_('References', reference.referenceId, Object.assign({}, changes, { status: toStatus }));
+    addHistory_({ actor: actor, applicantId: reference.applicantId, action: 'REFERENCE_' + toStatus,
+      field: reference.role, oldValue: reference.personName, reason: reason });
+  });
+}
+
+/**
+ * Status rule 2: once both references are submitted or waived and there is no hold, the application moves to
+ * Ready for Review. Rule 1 still applies, so a full scholarship stops the move. Returns true if it moved.
+ */
+function applyReferenceRule_(applicantId, actor) {
+  return withLock_(function () {
+    const application = findRow_('Applications', 'applicantId', applicantId);
+    const ready = application.status === 'IN_REFERENCES' && !application.holdReason &&
+      application.fullScholarship !== 'Yes' && Object.keys(REFERENCE_ROLES).every(function (role) {
+      return referenceDone_(currentReference_(applicantId, role));
+    });
+    if (ready) moveForward_(applicantId, 'READY_FOR_REVIEW', saveStamp_(application), actor, 'Both references are done');
+    return ready;
+  });
+}

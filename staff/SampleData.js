@@ -123,7 +123,10 @@ function sampleApplicant_(plan) {
   const references = reached('IN_REFERENCES') < 0 ? [] : [plan.counselor, plan.coach].map(function (person) {
     // Past references, both have answered. On hold, only the counselor has.
     const answered = last !== 'IN_REFERENCES' || (plan.second && person.role === 'COUNSELOR');
-    return sampleReference_(plan, person, at(reached('IN_REFERENCES')), answered);
+    const sentAt = at(reached('IN_REFERENCES'));
+    // One counselor was asked a week ago, so exactly one reminder is due.
+    if (last === 'IN_REFERENCES' && !plan.second && person.role === 'COUNSELOR') sentAt.setDate(sentAt.getDate() - 7);
+    return sampleReference_(plan, person, sentAt, answered);
   });
   return { applications: [application], references: references, history: history };
 }

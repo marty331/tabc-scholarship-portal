@@ -3,6 +3,7 @@
 const PROGRAM_SCOPE = 'PROGRAM';
 const NOTE_MAX = 5000;
 const REASON_MAX = 1000;
+const EMAIL_FAILED_TEXT = 'The email failed. The newest History row says why. Reload this page to see it.';
 
 /** The order an application moves through. Awards and results are Milestone 5. */
 const STATUS_ORDER = ['DRAFT', 'SUBMITTED', 'IN_REFERENCES', 'READY_FOR_REVIEW', 'IN_COMMITTEE'];
@@ -14,6 +15,9 @@ const EMAIL_FIELD = { name: 'email', page: 1, type: 'email', required: true, lab
 const ACTION_LABELS = {
   STATUS_CHANGED: 'Status changed', EDITED: 'Edited', SIGNATURE_CLEARED: 'Signature cleared',
   NOTE_ADDED: 'Note added', NOTE_EDITED: 'Note edited', NOTE_DELETED: 'Note deleted',
+  REFERENCE_REQUESTED: 'Reference requested', REFERENCE_SUBMITTED: 'Reference submitted',
+  REFERENCE_REPLACED: 'Reference replaced', REFERENCE_WAIVED: 'Reference waived',
+  HOLD_PLACED: 'Hold placed', HOLD_CLEARED: 'Hold cleared',
   EMAIL_SENT: 'Email sent', EMAIL_FAILED: 'Email failed',
 };
 
@@ -139,17 +143,135 @@ function moveStatus(applicantId, toStatus, reason) {
   });
 }
 
-/** Resends an email. kind is RESUME_LINK for a draft, or SUBMITTED for the confirmation. */
+/** Confirms eligibility, moves to In KISD References, and emails each reference that is still missing. */
+function verifyEligibility(applicantId) {
+  const admin = requireAdmin_();
+  return reply_(function () {
+    requiredProperty_('PUBLIC_URL');
+    const settings = readSettings_();
+    const result = withLock_(function () {
+      const application = requireApplicant_(applicantId);
+      if (application.status !== 'SUBMITTED') stop_('Only an application that is Submitted can be verified.');
+      if (application.fullScholarship === 'Yes') {
+        stop_('The full scholarship answer is Yes, so this student cannot be verified.');
+      }
+      const missing = Object.keys(REFERENCE_ROLES).map(function (role) {
+        return { role: role, current: currentReference_(applicantId, role) };
+      }).filter(function (item) { return !referenceDone_(item.current); });
+      // Check everything before changing anything.
+      if (missing.length) requireReferencesOpen_(settings);
+      missing.forEach(function (item) {
+        item.person = requirePerson_(item.role, application[REFERENCE_ROLES[item.role].column]);
+      });
+
+      moveForward_(applicantId, 'IN_REFERENCES', saveStamp_(application), admin);
+      const toEmail = missing.map(function (item) {
+        const samePerson = item.current && item.current.personId === item.person.personId &&
+          item.current.personEmail === String(item.person.email).trim();
+        if (samePerson) {
+          // The paused link works again. The person gets it a second time.
+          updateRow_('References', item.current.referenceId, { sentAt: new Date() });
+          return item.current;
+        }
+        if (item.current) {
+          changeReferenceStatus_(item.current, 'REPLACED', {}, admin, 'The person or their email changed before verifying again');
+        }
+        return addReference_(applicantId, item.role, item.person, admin);
+      });
+      return { application: application, toEmail: toEmail, moved: applyReferenceRule_(applicantId, admin) };
+    });
+    const failed = result.toEmail.filter(function (reference) {
+      return !sendReferenceEmail_(REFERENCE_ROLES[reference.role].template, reference, result.application, settings, admin);
+    });
+    return recordReply_(applicantId, 'Eligibility verified. ' + (failed.length
+      ? 'An email failed. Use Resend under References.'
+      : 'Emails sent: ' + result.toEmail.length + '.') + movedText_(result.moved));
+  });
+}
+
+/** Replaces a reference request and emails the new person. The old link stops working. */
+function changeReference(applicantId, role, personId, reason) {
+  const admin = requireAdmin_();
+  return reply_(function () {
+    const why = requireReason_(reason);
+    requireRole_(role);
+    requiredProperty_('PUBLIC_URL');
+    const settings = readSettings_();
+    const result = withLock_(function () {
+      const application = requireInReferences_(applicantId);
+      requireReferencesOpen_(settings);
+      const person = requirePerson_(role, personId);
+      const old = currentReference_(applicantId, role);
+      if (old) changeReferenceStatus_(old, 'REPLACED', {}, admin, why);
+      const changes = saveStamp_(application);
+      changes[REFERENCE_ROLES[role].column] = person.personId;
+      updateRow_('Applications', applicantId, changes);
+      return { application: application, reference: addReference_(applicantId, role, person, admin) };
+    });
+    const sent = sendReferenceEmail_(REFERENCE_ROLES[role].template, result.reference, result.application, settings, admin);
+    return recordReply_(applicantId, sent ? 'A new link was emailed to ' + result.reference.personName + '. The old link no longer works.'
+      : 'The request was changed, but the email failed. Use Resend under References.');
+  });
+}
+
+/** Marks a missing reference as not needed, with a required reason, then moves on if both are done. */
+function waiveReference(applicantId, role, reason) {
+  const admin = requireAdmin_();
+  return reply_(function () {
+    const why = requireReason_(reason);
+    requireRole_(role);
+    const moved = withLock_(function () {
+      const application = requireInReferences_(applicantId);
+      const current = currentReference_(applicantId, role);
+      if (referenceDone_(current)) stop_('That reference is not missing, so there is nothing to waive.');
+      const personId = application[REFERENCE_ROLES[role].column];
+      changeReferenceStatus_(current || addReference_(applicantId, role,
+        findRow_('People', 'personId', personId) || { personId: personId, name: '', email: '' }, admin),
+      'WAIVED', {}, admin, why);
+      return applyReferenceRule_(applicantId, admin);
+    });
+    return recordReply_(applicantId, REFERENCE_ROLES[role].label + ' form waived.' + movedText_(moved));
+  });
+}
+
+/** Clears a hold with a required reason, then moves on if both references are done. */
+function clearHold(applicantId, reason) {
+  const admin = requireAdmin_();
+  return reply_(function () {
+    const why = requireReason_(reason);
+    const moved = withLock_(function () {
+      const application = requireApplicant_(applicantId);
+      if (application.status === 'DRAFT') stop_('This is still a draft, so only the student can change it.');
+      if (!application.holdReason) stop_('This application is not on hold.');
+      updateRow_('Applications', applicantId, Object.assign(saveStamp_(application), { holdReason: '' }));
+      addHistory_({ actor: admin, applicantId: applicantId, action: 'HOLD_CLEARED',
+        oldValue: application.holdReason, reason: why });
+      return applyReferenceRule_(applicantId, admin);
+    });
+    return recordReply_(applicantId, 'Hold cleared.' + movedText_(moved));
+  });
+}
+
+/** Resends an email: RESUME_LINK for a draft, SUBMITTED for the confirmation, or a reference request. */
 function resendEmail(applicantId, kind) {
   const admin = requireAdmin_();
   return reply_(function () {
     const application = requireApplicant_(applicantId);
-    if (kind !== resendKind_(application)) stop_('That email does not fit this application’s status.');
     const settings = readSettings_();
+    const role = Object.keys(REFERENCE_ROLES).filter(function (key) { return REFERENCE_ROLES[key].template === kind; })[0];
+    if (role) {
+      requireInReferences_(applicantId);
+      requireReferencesOpen_(settings);
+      const reference = currentReference_(applicantId, role);
+      if (!reference || reference.status !== 'SENT') stop_('That reference is not waiting for an answer.');
+      if (!sendReferenceEmail_(kind, reference, application, settings, admin)) stop_(EMAIL_FAILED_TEXT);
+      return recordReply_(applicantId, 'Email sent to ' + reference.personName + '.');
+    }
+    if (kind !== resendKind_(application)) stop_('That email does not fit this application’s status.');
     if (!settingDate_(settings.APPLICATIONS_CLOSE)) stop_('Fix APPLICATIONS_CLOSE in the Settings tab first.');
     const sent = kind === 'RESUME_LINK' ? sendResumeLink_(application, settings, admin)
       : sendConfirmation_(application, admin);
-    if (!sent) stop_('The email failed. The newest History row says why. Reload this page to see it.');
+    if (!sent) stop_(EMAIL_FAILED_TEXT);
     return recordReply_(applicantId, 'Email sent.');
   });
 }
@@ -219,6 +341,40 @@ function requireApplicant_(applicantId) {
   return application;
 }
 
+function requireRole_(role) {
+  if (typeof role !== 'string' || !Object.prototype.hasOwnProperty.call(REFERENCE_ROLES, role)) {
+    stop_('Choose the counselor or the head coach.');
+  }
+}
+
+function requireInReferences_(applicantId) {
+  const application = requireApplicant_(applicantId);
+  if (application.status !== 'IN_REFERENCES') {
+    stop_('References can be changed only while the application is ' + statusLabel_('IN_REFERENCES') + '.');
+  }
+  return application;
+}
+
+function requireReferencesOpen_(settings) {
+  if (!referencesOpen_(settings, new Date())) {
+    stop_('Reference links are closed, so no request was sent. Change REFERENCES_CLOSE in the Settings tab first.');
+  }
+}
+
+/** Finds an active person in this role with a usable email, or refuses. */
+function requirePerson_(role, personId) {
+  const person = typeof personId === 'string' ? findRow_('People', 'personId', personId) : null;
+  if (!person || person.role !== role || !isActive_(person.active) || !isEmail_(String(person.email).trim())) {
+    stop_('Pick an active ' + REFERENCE_ROLES[role].label.toLowerCase() + ' with a complete email in the People tab. ' +
+      'Nothing was changed.');
+  }
+  return person;
+}
+
+function movedText_(moved) {
+  return moved ? ' The application moved to ' + statusLabel_('READY_FOR_REVIEW') + '.' : '';
+}
+
 function requireReason_(reason) {
   const text = typeof reason === 'string' ? reason.trim() : '';
   if (!text) stop_('Give a reason first. Nothing was changed.');
@@ -257,7 +413,7 @@ function allowedMoves_(application) {
   } else {
     moves = STATUS_ORDER.filter(function (status) { return status !== from; });
   }
-  // Entering references means emailing the counselor and coach, which is Milestone 4.
+  // Entering references means emailing the counselor and coach, which verifyEligibility does.
   if (from === 'SUBMITTED') moves = moves.filter(function (status) { return status !== 'IN_REFERENCES'; });
   if (application.holdReason) {
     moves = moves.filter(function (status) { return STATUS_ORDER.indexOf(status) <= 2; });
@@ -326,11 +482,6 @@ function checkEdit_(application, changes) {
   return cells;
 }
 
-/** rev goes up by 1 on every save, so a tab the student left open must reload. */
-function saveStamp_(application) {
-  return { rev: Number(application.rev) + 1, updatedAt: new Date() };
-}
-
 function resendKind_(application) {
   return application.status === 'DRAFT' ? 'RESUME_LINK' : 'SUBMITTED';
 }
@@ -390,6 +541,9 @@ function recordView_(application) {
     grades: GRADES,
     roles: PARTICIPATION_ROLES,
     canMarkNotEligible: canMarkNotEligible_(application),
+    canVerify: application.status === 'SUBMITTED' && application.fullScholarship !== 'Yes',
+    canClearHold: Boolean(application.holdReason) && application.status !== 'DRAFT',
+    referenceActions: referenceActions_(application, choices),
     moves: allowedMoves_(application).map(function (key) { return { id: key, label: statusLabel_(key) }; }),
     moveNote: moveNote_(application).trim(),
     resendKind: resendKind_(application),
@@ -397,6 +551,20 @@ function recordView_(application) {
     notes: notesView_(id),
     history: historyView_(id, people),
   };
+}
+
+/** What an admin may do with each reference right now. Empty unless the application is in references. */
+function referenceActions_(application, choices) {
+  if (application.status !== 'IN_REFERENCES') return [];
+  return Object.keys(REFERENCE_ROLES).map(function (role) {
+    const current = currentReference_(application.applicantId, role);
+    return {
+      role: role, label: REFERENCE_ROLES[role].label,
+      people: choices[role === 'COACH' ? 'coach' : 'counselor'],
+      canWaive: !referenceDone_(current),
+      resendKind: current && current.status === 'SENT' ? REFERENCE_ROLES[role].template : '',
+    };
+  });
 }
 
 function referencesView_(applicantId, settings) {
@@ -446,7 +614,7 @@ function historyView_(applicantId, people) {
         if (row.field === 'status') return value ? statusLabel_(value) : '';
         return String(hideTokens_(field ? displayValue_(field, value, people) : String(value)));
       };
-      const detail = field ? (field.short || field.label) : /^(status|signatureName|note .*)$/.test(row.field) ? '' : row.field;
+      const detail = field ? (field.short || field.label) : REFERENCE_ROLES[row.field] ? REFERENCE_ROLES[row.field].label : /^(status|signatureName|note .*)$/.test(row.field) ? '' : row.field;
       return {
         at: when_(row.at),
         actor: String(row.actor),
@@ -505,15 +673,6 @@ function personText_(people, personId) {
   return people[personId] || String(personId === undefined ? '' : personId);
 }
 
-/** Reads saved JSON, or returns the fallback if the cell is blank or was damaged by hand. */
-function parsed_(cell, fallback) {
-  try {
-    return cell ? JSON.parse(cell) : fallback;
-  } catch (err) {
-    return fallback;
-  }
-}
-
 function savedValue_(field, cell) {
   return field.type === 'participation' ? parsed_(cell, []) : formValue_(field, cell);
 }
@@ -525,11 +684,6 @@ function displayValue_(field, cell, people) {
   if (field.type === 'grades') return formValue_(field, cell).join(', ');
   if (field.type === 'coach' || field.type === 'counselor') return personText_(people, cell);
   return formValue_(field, cell);
-}
-
-function sportsText_(application) {
-  return parsed_(application.participation, []).map(function (row) { return row.sport; })
-    .filter(function (sport, i, all) { return sport && all.indexOf(sport) === i; }).join(', ');
 }
 
 function isoText_(value) {
