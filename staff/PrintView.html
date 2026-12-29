@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <title><?= data.title ?></title>
+  <?!= include_('Styles') ?>
+</head>
+<body>
+  <?!= partial_('StaffNav', data) ?>
+  <main id="app" data-mode="<?= data.mode ?>" data-ids="<?= data.ids.join(',') ?>"><p>Loading…</p></main>
+  <?!= include_('StaffScript') ?>
+  <?!= include_('PrintScript') ?>
+</body>
+</html>

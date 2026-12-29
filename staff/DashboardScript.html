@@ -5,10 +5,28 @@
     const app = document.getElementById('app');
     const filter = { status: '', search: '' };
 
-    function load() {
+    function load(message, bad) {
       staff.call('getDashboard', [filter], function (reply) {
-        app.replaceChildren(reply.ok ? draw(reply) : staff.failed(reply.message, load));
+        if (!reply.ok) return app.replaceChildren(staff.failed(reply.message, function () { load(); }));
+        app.replaceChildren(draw(reply));
+        if (message) app.prepend(staff.notice(message, bad));
       });
+    }
+
+    // Print links and the committee button, for the status that is picked.
+    function drawStatusActions(reply) {
+      const picked = reply.counts.find(function (item) { return item.key === filter.status; });
+      if (!picked || !picked.count) return null;
+      const box = el('div', {}, staff.printLinks(app.dataset.staffUrl, 'status=' + picked.key, 'all in ' + picked.label));
+      if (picked.key === 'READY_FOR_REVIEW') {
+        box.append(el('p', {}, staff.button('Open the committee round', function () {
+          const question = 'Move everyone in Ready for Review (' + picked.count + ') to In Committee Scoring? ' +
+            'Give Memorial awards first.';
+          if (!window.confirm(question)) return;
+          staff.call('openCommitteeRound', [], function (done) { load(done.message, !done.ok); });
+        })));
+      }
+      return box;
     }
 
     function draw(reply) {
@@ -34,7 +52,7 @@
         return [link, a.name || '(no name yet)', a.sport, a.counselor, a.coach, a.statusLabel,
           a.onHold ? el('span', { className: 'hold', textContent: 'On hold' }) : '', a.updated];
       });
-      return el('div', {}, counts, form,
+      return el('div', {}, counts, form, drawStatusActions(reply),
         el('p', { role: 'status', textContent: 'Showing ' + rows.length + ' of ' + reply.total + ' applicants.' }),
         rows.length ? staff.table(['ID', 'Name', 'Sport', 'Counselor', 'Head coach', 'Status', 'Hold', 'Last update'], rows) : null);
     }

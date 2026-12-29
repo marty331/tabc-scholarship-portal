@@ -14,6 +14,10 @@ function doGet(e) {
       return page_('SettingsCheck', 'Settings check',
         Object.assign(data, { groups: settingsCheck_(), sheetUrl: spreadsheet_().getUrl() }));
     }
+    if (parameters.p === 'print') {
+      const request = printRequest_(parameters);
+      return page_('PrintView', request.title, Object.assign(data, request));
+    }
     return page_('Dashboard', 'TABC scholarship dashboard', data);
   } catch (err) {
     if (err && err.refused) return page_('Refused', 'No access', { email: activeEmail_() });
