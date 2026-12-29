@@ -99,7 +99,9 @@ function sampleApplicant_(plan) {
       collegePlan: 'Invented University', collegeAccepted: 'Yes', major: 'Biology',
       fullScholarship: 'No', otherScholarships: 'None', honors: 'Invented honor roll',
       activities: 'Invented food drive', proudest: 'Finishing a long season.', memory: 'The last home game.',
-      essay: 'This is an invented essay for testing. Being on a team taught me to keep showing up.',
+      // The name is here on purpose, so redacted print has something to hide.
+      essay: 'This is an invented essay for testing. My name is ' + plan.name + ', and being on a team taught me to ' +
+        'keep showing up.',
     });
   }
   if (last !== 'DRAFT') {

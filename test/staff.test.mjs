@@ -72,7 +72,8 @@ test('a setup fault shows a plain page and logs the details', () => {
 
 const ADMIN_ONLY = ['getDashboard', 'getApplication', 'markNotEligible', 'editApplication', 'moveStatus', 'resendEmail',
   'getProgramNotes', 'addNote', 'editNote', 'deleteNote',
-  'verifyEligibility', 'changeReference', 'waiveReference', 'clearHold'];
+  'verifyEligibility', 'changeReference', 'waiveReference', 'clearHold',
+  'getPrintView', 'setMaskWords', 'awardMemorial', 'openCommitteeRound', 'recordResult'];
 const TEST_ONLY = ['loadSampleData', 'clearSampleData', 'testEmail', 'testRoundTrip'];
 const OWNER_ONLY = ['setupSheet', 'installTriggers', ...TEST_ONLY];
 

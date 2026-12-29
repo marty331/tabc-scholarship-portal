@@ -5,8 +5,11 @@ const NOTE_MAX = 5000;
 const REASON_MAX = 1000;
 const EMAIL_FAILED_TEXT = 'The email failed. The newest History row says why. Reload this page to see it.';
 
-/** The order an application moves through. Awards and results are Milestone 5. */
+/** The order an application moves through, before any award or result. */
 const STATUS_ORDER = ['DRAFT', 'SUBMITTED', 'IN_REFERENCES', 'READY_FOR_REVIEW', 'IN_COMMITTEE'];
+
+/** Awards and results, each with the status it normally follows. An admin can undo them. */
+const UNDO_STATUSES = { AWARDED_MEMORIAL: 'READY_FOR_REVIEW', AWARDED_OTHS: 'IN_COMMITTEE', NOT_SELECTED: 'IN_COMMITTEE' };
 
 /** Pages 1 to 3 may be corrected. Page 4 is the student's own writing, and page 5 is the signature. */
 const LAST_EDITABLE_PAGE = 3;
@@ -17,6 +20,7 @@ const ACTION_LABELS = {
   NOTE_ADDED: 'Note added', NOTE_EDITED: 'Note edited', NOTE_DELETED: 'Note deleted',
   REFERENCE_REQUESTED: 'Reference requested', REFERENCE_SUBMITTED: 'Reference submitted',
   REFERENCE_REPLACED: 'Reference replaced', REFERENCE_WAIVED: 'Reference waived',
+  AWARD_GIVEN: 'Award given', AWARD_REMOVED: 'Award removed', MASK_WORDS_CHANGED: 'Words to hide changed',
   HOLD_PLACED: 'Hold placed', HOLD_CLEARED: 'Hold cleared',
   EMAIL_SENT: 'Email sent', EMAIL_FAILED: 'Email failed',
 };
@@ -106,7 +110,7 @@ function editApplication(applicantId, changes, reason) {
   });
 }
 
-/** Moves an application back, or forward past a step, with a required reason. */
+/** Moves an application back, forward past a step, or out of an award or result, with a required reason. */
 function moveStatus(applicantId, toStatus, reason) {
   const admin = requireAdmin_();
   return reply_(function () {
@@ -122,6 +126,13 @@ function moveStatus(applicantId, toStatus, reason) {
       }
       const changes = saveStamp_(application);
       if (application.status === 'NOT_ELIGIBLE') changes.notEligibleReason = '';
+      if (UNDO_STATUSES[application.status]) {
+        changes.award = '';
+        changes.awardedAt = '';
+        if (application.award) {
+          addHistory_({ actor: admin, applicantId: applicantId, action: 'AWARD_REMOVED', oldValue: application.award, reason: why });
+        }
+      }
       if (reopening) {
         ['noAiAt', 'accuracyAt', 'termsAt', 'termsVersion', 'signatureName', 'signedAt', 'submittedAt']
           .forEach(function (column) { changes[column] = ''; });
@@ -404,12 +415,14 @@ function allowedMoves_(application) {
   const from = application.status;
   let position = STATUS_ORDER.indexOf(from);
   let moves;
+  // Status rule 7: undoing goes back to the status before. This works even with a full scholarship.
+  if (UNDO_STATUSES[from]) return [statusBefore_(application, UNDO_STATUSES[from])];
   if (from === 'NOT_ELIGIBLE') {
     // Back to where it was, or earlier.
-    position = Math.max(STATUS_ORDER.indexOf(statusBeforeNotEligible_(application.applicantId)), 1);
+    position = Math.max(STATUS_ORDER.indexOf(statusBefore_(application, 'SUBMITTED')), 1);
     moves = STATUS_ORDER.slice(0, position + 1);
   } else if (position < 1) {
-    return []; // A draft belongs to the student. Undoing awards and results is Milestone 5.
+    return []; // A draft belongs to the student.
   } else {
     moves = STATUS_ORDER.filter(function (status) { return status !== from; });
   }
@@ -434,11 +447,13 @@ function moveNote_(application) {
   return '';
 }
 
-function statusBeforeNotEligible_(applicantId) {
+/** The status an application had before its current one, from History, or the fallback if History does not say. */
+function statusBefore_(application, fallback) {
   const moves = readRows_('History').filter(function (row) {
-    return row.applicantId === applicantId && row.action === 'STATUS_CHANGED' && row.newValue === 'NOT_ELIGIBLE';
+    return row.applicantId === application.applicantId && row.action === 'STATUS_CHANGED' && row.newValue === application.status;
   });
-  return moves.length ? moves[moves.length - 1].oldValue : 'SUBMITTED';
+  const before = moves.length ? moves[moves.length - 1].oldValue : '';
+  return STATUS_ORDER.indexOf(before) > 0 ? before : fallback;
 }
 
 /** The answers an admin may correct now. A new coach or counselor needs a new link once references start. */
@@ -505,6 +520,20 @@ function notesReply_(scope) {
   return reply;
 }
 
+/** Every answer and the sign-off, as labels and text. */
+function recordAnswers_(application, people) {
+  return recordFields_().map(function (field) {
+    return { label: field.label, text: displayValue_(field, application[field.name], people) };
+  }).concat([
+    { label: 'I did not use AI: checked', text: when_(application.noAiAt) },
+    { label: 'Accuracy statement: checked', text: when_(application.accuracyAt) },
+    { label: 'Terms and conditions: checked', text: when_(application.termsAt) },
+    { label: 'Terms version', text: String(application.termsVersion) },
+    { label: 'Signature of applicant', text: String(application.signatureName) },
+    { label: 'Date of application', text: when_(application.signedAt) },
+  ]);
+}
+
 /** Everything the record page shows. Each value is listed here by name, so a private link key cannot slip in. */
 function recordView_(application) {
   const people = peopleLabels_();
@@ -522,17 +551,12 @@ function recordView_(application) {
     submitted: when_(application.submittedAt),
     holdReason: String(application.holdReason),
     notEligibleReason: String(application.notEligibleReason),
+    maskWords: String(application.maskWords),
+    canSetMaskWords: application.status !== 'DRAFT',
+    canUndo: Boolean(UNDO_STATUSES[application.status]),
+    awardActions: awardActions_(application, settings),
     award: String(application.award),
-    answers: recordFields_().map(function (field) {
-      return { label: field.label, text: displayValue_(field, application[field.name], people) };
-    }).concat([
-      { label: 'I did not use AI: checked', text: when_(application.noAiAt) },
-      { label: 'Accuracy statement: checked', text: when_(application.accuracyAt) },
-      { label: 'Terms and conditions: checked', text: when_(application.termsAt) },
-      { label: 'Terms version', text: String(application.termsVersion) },
-      { label: 'Signature of applicant', text: String(application.signatureName) },
-      { label: 'Date of application', text: when_(application.signedAt) },
-    ]),
+    answers: recordAnswers_(application, people),
     edit: editable.map(function (field) {
       return { name: field.name, label: field.label, type: field.type, required: field.required,
         value: savedValue_(field, application[field.name]) };
@@ -567,27 +591,27 @@ function referenceActions_(application, choices) {
   });
 }
 
-function referencesView_(applicantId, settings) {
+/** The coach's answers with their question wording, or the question key if the wording is gone. */
+function coachItems_(reference, settings) {
   const labels = {};
-  try {
-    JSON.parse(settings.COACH_QUESTIONS).forEach(function (question) { labels[question.key] = question.label; });
-  } catch (err) {
-    // The Settings check page reports this. The answers still show, by question key.
-  }
-  return readRows_('References').filter(function (row) { return row.applicantId === applicantId; })
+  (coachQuestions_(settings) || []).forEach(function (question) { labels[question.key] = question.label; });
+  const answers = parsed_(reference.coachAnswers, {});
+  return Object.keys(answers).map(function (key) { return { label: labels[key] || key, value: answers[key] }; });
+}
+
+/** rows is optional: print passes the tab it already read. */
+function referencesView_(applicantId, settings, rows) {
+  return (rows || readRows_('References')).filter(function (row) { return row.applicantId === applicantId; })
     .map(function (row) {
-      const answers = [];
-      const add = function (label, value) {
-        if (value !== '' && value !== undefined) answers.push({ label: label, text: String(value) });
-      };
-      add('Academic eligibility met?', row.academicEligible);
-      add('Weighted GPA', row.weightedGpa);
-      add('Behavior eligibility met?', row.behaviorEligible);
-      const coachAnswers = parsed_(row.coachAnswers, {});
-      Object.keys(coachAnswers).forEach(function (key) { add(labels[key] || key, coachAnswers[key]); });
-      add('Comment', row.comment);
+      const answers = [
+        { label: 'Academic eligibility met?', value: row.academicEligible },
+        { label: 'Weighted GPA', value: row.weightedGpa },
+        { label: 'Behavior eligibility met?', value: row.behaviorEligible },
+      ].concat(coachItems_(row, settings), { label: 'Comment', value: row.comment })
+        .filter(function (item) { return item.value !== '' && item.value !== undefined; })
+        .map(function (item) { return { label: item.label, text: String(item.value) }; });
       return {
-        title: (row.role === 'COACH' ? 'Head coach: ' : 'Counselor: ') + row.personName,
+        title: (REFERENCE_ROLES[row.role] ? REFERENCE_ROLES[row.role].label : String(row.role)) + ': ' + row.personName,
         state: { SENT: 'Waiting for an answer', SUBMITTED: 'Submitted', REPLACED: 'Replaced', WAIVED: 'Waived' }[
           row.status] || String(row.status),
         sent: when_(row.sentAt),
@@ -597,8 +621,8 @@ function referencesView_(applicantId, settings) {
     });
 }
 
-function notesView_(scope) {
-  return readRows_('Notes').filter(function (note) { return note.scope === scope && !note.deletedAt; })
+function notesView_(scope, rows) {
+  return (rows || readRows_('Notes')).filter(function (note) { return note.scope === scope && !note.deletedAt; })
     .map(function (note) {
       return { noteId: String(note.noteId), author: String(note.author), text: String(note.text),
         created: when_(note.createdAt), edited: when_(note.editedAt) };
@@ -606,8 +630,8 @@ function notesView_(scope) {
 }
 
 /** Newest first. Values are turned into the words an admin sees elsewhere. */
-function historyView_(applicantId, people) {
-  return readRows_('History').filter(function (row) { return row.applicantId === applicantId; })
+function historyView_(applicantId, people, rows) {
+  return (rows || readRows_('History')).filter(function (row) { return row.applicantId === applicantId; })
     .map(function (row) {
       const field = recordFields_().filter(function (f) { return f.name === row.field; })[0];
       const show = function (value) {

@@ -1,0 +1,37 @@
+<script>
+  // Shows print packets. The server decides what a redacted packet contains, so hidden answers never get here.
+  (function () {
+    const el = staff.el;
+    const app = document.getElementById('app');
+    const mode = app.dataset.mode;
+    const ids = app.dataset.ids ? app.dataset.ids.split(',') : [];
+
+    function load() {
+      staff.call('getPrintView', [mode, ids], function (reply) {
+        if (!reply.ok) return app.replaceChildren(staff.failed(reply.message, load));
+        app.replaceChildren.apply(app, [drawControls(reply.packets.length)].concat(reply.packets.map(drawPacket)));
+      });
+    }
+
+    function drawControls(count) {
+      const redacted = mode === 'redacted';
+      return el('div', { className: 'no-print' },
+        el('h1', { textContent: redacted ? 'Print redacted' : 'Print full' }),
+        staff.notice(redacted
+          ? 'Read every packet before you share it. The system hides names it knows, but it cannot catch everything.'
+          : 'This is the full record, with names and contact details. Share it only with people who may see them.', !redacted),
+        el('p', { textContent: 'Packets: ' + count + '. To make a PDF, press Print and choose Save as PDF.' }),
+        el('div', { className: 'row' }, staff.button('Print', function () { window.print(); }, true)));
+    }
+
+    function drawPacket(packet) {
+      const box = el('article', { className: 'packet' }, el('h1', { textContent: packet.heading }));
+      packet.sections.forEach(function (section) {
+        box.append(el('h2', { textContent: section.title }), staff.details(section.items));
+      });
+      return box;
+    }
+
+    load();
+  })();
+</script>

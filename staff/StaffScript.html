@@ -41,6 +41,24 @@
       return el('div', {}, notice(message, true), button('Try again', retry));
     }
 
+    // Shows labels and values as a list.
+    function details(pairs) {
+      const list = el('dl', {});
+      pairs.forEach(function (pair) {
+        list.append(el('dt', { textContent: pair.label }),
+          el('dd', { className: 'typed', textContent: pair.text.trim() ? pair.text : '(blank)' }));
+      });
+      return list;
+    }
+
+    // Links to the print page. query is an id or status, such as id=TABC-2027-0001.
+    function printLinks(staffUrl, query, what) {
+      const link = function (mode) {
+        return el('a', { href: staffUrl + '?p=print&mode=' + mode + '&' + query, textContent: 'Print ' + what + ', ' + mode });
+      };
+      return el('p', { className: 'choices' }, link('full'), link('redacted'));
+    }
+
     function table(headings, rows) {
       return el('div', { className: 'scroll' }, el('table', {},
         el('thead', {}, row('th', headings)),
@@ -91,6 +109,6 @@
       return box;
     }
 
-    return { el: el, button: button, call: call, notice: notice, failed: failed, table: table, notesBox: notesBox };
+    return { el: el, button: button, call: call, notice: notice, failed: failed, table: table, details: details, printLinks: printLinks, notesBox: notesBox };
   })();
 </script>

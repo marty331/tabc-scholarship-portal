@@ -7,7 +7,7 @@
 <body>
   <?!= partial_('StaffNav', data) ?>
   <main class="wide">
-    <div id="app" data-applicant-id="<?= data.applicantId ?>"><p>Loading this record…</p></div>
+    <div id="app" data-staff-url="<?= data.staffUrl ?>" data-applicant-id="<?= data.applicantId ?>"><p>Loading this record…</p></div>
   </main>
   <?!= include_('StaffScript') ?>
   <?!= include_('RecordScript') ?>

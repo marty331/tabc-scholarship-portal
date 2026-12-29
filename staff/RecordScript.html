@@ -2,6 +2,7 @@
   // One applicant: details, actions, references, notes and history. The server checks every action again.
   (function () {
     const el = staff.el;
+    const details = staff.details;
     const app = document.getElementById('app');
     const id = app.dataset.applicantId;
     const top = el('div', {});       // Redrawn after every action.
@@ -43,15 +44,6 @@
       return el('div', { className: 'field' }, el('label', { htmlFor: inputId, textContent: text }), input);
     }
 
-    function details(pairs) {
-      const list = el('dl', {});
-      pairs.forEach(function (pair) {
-        list.append(el('dt', { textContent: pair.label }),
-          el('dd', { className: 'typed', textContent: pair.text.trim() ? pair.text : '(blank)' }));
-      });
-      return list;
-    }
-
     function drawTop(message) {
       const facts = [{ label: 'Status', text: record.statusLabel }, { label: 'Started', text: record.created },
         { label: 'Submitted', text: record.submitted }, { label: 'Last update', text: record.updated }];
@@ -62,7 +54,9 @@
         el('h1', { textContent: (record.name || '(no name yet)') + ' · ' + record.applicantId }),
         message && staff.notice(message),
         el('div', { className: 'card' }, details(facts)),
+        staff.printLinks(app.dataset.staffUrl, 'id=' + encodeURIComponent(record.applicantId), 'this applicant'),
         el('h2', { textContent: 'Actions' }), drawActions(),
+        record.canSetMaskWords ? drawMaskWords() : null,
         el('h2', { textContent: 'Answers' }),
         record.edit.length ? staff.button('Edit student details', drawEdit) : null,
         details(record.answers),
@@ -79,10 +73,28 @@
         }, true)), el('p', { className: 'note', textContent: 'Moves to In KISD References and emails the counselor and head coach. ' +
           'References already answered are kept.' }));
       }
+      if (record.awardActions.memorials.length) {
+        const award = select('memorial', record.awardActions.memorials, '');
+        box.append(labeled('memorial', 'Memorial award', award),
+          el('div', { className: 'row' }, staff.button('Give this award', function () {
+            act('awardMemorial', [id, award.value], message);
+          }, true)));
+      }
+      if (record.awardActions.results.length) {
+        box.append(el('p', { textContent: 'Paper scoring result:' }));
+        box.append(record.awardActions.results.reduce(function (row, result) {
+          row.append(staff.button(result.label, function () { act('recordResult', [id, result.id], message); }, true));
+          return row;
+        }, el('div', { className: 'row' })));
+      }
       if (record.moves.length || record.canMarkNotEligible || record.canClearHold) {
         box.append(labeled('reason', 'Reason (required, and kept in History)', reason));
       }
-      if (record.moves.length) {
+      if (record.canUndo) {
+        box.append(el('div', { className: 'row' }, staff.button('Undo, back to ' + record.moves[0].label, function () {
+          act('moveStatus', [id, record.moves[0].id, reason.value], message);
+        })));
+      } else if (record.moves.length) {
         const to = select('moveTo', record.moves, '');
         box.append(labeled('moveTo', 'Move to another status', to));
         if (record.moves.some(function (move) { return move.id === 'DRAFT'; })) {
@@ -106,6 +118,16 @@
         function () { act('resendEmail', [id, record.resendKind], message); }));
       box.append(row);
       return box;
+    }
+
+    function drawMaskWords() {
+      const message = el('div', {});
+      const words = el('textarea', { id: 'maskWords', rows: 2, value: record.maskWords });
+      return el('div', { className: 'card' }, message,
+        labeled('maskWords', 'Extra words to hide in redacted print', words),
+        el('p', { className: 'note', textContent: 'Separate them with commas, such as a nickname or a team name. The names of the ' +
+          'student, parents, coach and counselor are hidden already.' }),
+        staff.button('Save words to hide', function () { act('setMaskWords', [id, words.value], message); }));
     }
 
     function drawReferenceActions() {

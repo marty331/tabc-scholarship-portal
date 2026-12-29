@@ -152,6 +152,29 @@ Every email goes to `TEST_INBOX`. The subject shows who it was meant for. Follow
 - [ ] **4.6** Open the link in that reminder and submit the counselor form with Yes to both questions. Then open `TABC-SAMPLE-0007` on the staff site, type a reason and press **Waive head coach form**. The record moves to Ready for Review, with the reason in History.
 - [ ] **4.8** Open a link you already submitted. It shows the answers, and nothing can be changed.
 
+## Milestone 5 checklist
+
+Before you start:
+
+1. Run `npm run push:public` and `npm run push:staff`.
+2. In the staff project's script editor, refresh the page, then run `clearSampleData` and `loadSampleData`. Each sample essay now contains the student's own name. This erases the sample applicants' notes and history.
+3. In **both** projects, choose **Deploy > Manage deployments > Edit > New version > Deploy**.
+
+Follow the list in this order. 5.7 comes before 5.6.
+
+- [ ] **5.1** On the dashboard, press **Ready for Review**, then the link **Print all in Ready for Review, full**. Press **Print**. In the preview, each applicant starts on a new page.
+- [ ] **5.2** Open `TABC-SAMPLE-0009` and press **Print this applicant, redacted**. In the essay, the name shows as `[removed]`.
+- [ ] **5.3** In the Applications tab, add a column named `testColumn` after the last one, and type `SECRET` in it for `TABC-SAMPLE-0009`. Reload the redacted page. `SECRET` does not appear. Delete that column afterwards.
+- [ ] **5.4** On the dashboard, press **Ready for Review**, then **Print all in Ready for Review, redacted**. Press **Print** and save a PDF. Search it for `Ready-One`, `Ready-Two`, `sample0009@example.com`, `sample0010@example.com`, `000009` and `000010`. There are no matches. Applicant IDs are meant to show.
+- [ ] **5.5** `TABC-SAMPLE-0011` already holds the first Memorial award. Open `TABC-SAMPLE-0009`, choose that same award and press **Give this award**. It is refused.
+- [ ] **5.7** Open `TABC-SAMPLE-0011`, type a reason and press **Undo, back to Ready for Review**. The award is gone, and the reason is in History.
+- [ ] **5.6** Open `TABC-SAMPLE-0010` in two tabs. In the second, press **Edit student details**, change the full scholarship answer to Yes, and save with a reason. The award list disappears there. In the first tab, choose the first Memorial award and press **Give this award**. It is refused because of the full scholarship.
+
+Two more things to try, which have no test number:
+
+- On the dashboard, press **Ready for Review**, then **Open the committee round**. Everyone moves except `TABC-SAMPLE-0010`, which is skipped because of its full scholarship answer.
+- Open `TABC-SAMPLE-0014`, press **Not selected**, then undo it with a reason.
+
 ## When something goes wrong
 
 | What you see | What to do |

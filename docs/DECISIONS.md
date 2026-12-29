@@ -81,6 +81,25 @@ The spec does not settle these. Each can be changed.
 | A mistake in `COACH_QUESTIONS`, such as a repeated key, counts as an unfilled setting | The coach form could not be shown. It also closes the public site, like any other blank setting |
 | The staff project asks for permission to manage timers | `installTriggers` needs it |
 
+### Milestone 5
+
+| Choice | Why |
+|---|---|
+| Full print shows the whole record, with notes and history | The spec lists notes and history as hidden only in redacted print. **Confirm with TABC** |
+| Role and sport, planned college and other scholarships are hidden in redacted print | The spec's placeholder until TABC decides |
+| Redacted print also hides the student's email, student ID and phone, and the parents' emails, when they appear in an answer | Test 5.4 expects no matches anywhere in the PDF |
+| Every part of a coach's or counselor's name is hidden, including people who were replaced | A last name alone still identifies them |
+| Titles such as Coach and Mr, and single initials, are not hidden by themselves | Hiding "coach" or "a" would damage most essays |
+| Matching ignores capitals and accents, and also catches a plural s | "The Smiths" and "Jose" for "José" still identify a student |
+| A single packet's page title is its applicant ID. A group's is "TABC packets" | The browser uses the title as the PDF name |
+| An address that does not say `mode=full` prints redacted | The safer choice if a link is damaged |
+| Extra words to hide are separated by commas or new lines, and cannot be set on a draft | The spec gives no format. A draft belongs to the student |
+| Memorial awards are given only from Ready for Review, and results only from In Committee Scoring | The status table |
+| Opening the committee round skips anyone with a full scholarship or a hold, and says how many | Status rules 1 and 3 |
+| Undo uses `moveStatus`, needs a reason, and returns only to the status just before. It also works for Not selected | Status rule 7. The spec lists no separate undo function |
+| An award can be undone even if the full scholarship answer is Yes | That is the usual reason to undo one |
+| The spec has no award email, so none is sent | Announcing winners is out of scope |
+
 ## Open items
 
 None of these stop the build. TEST uses the placeholder. Replace each one before LIVE opens.

@@ -67,12 +67,17 @@
   .card h3 { margin: 0 0 .5rem; font-size: 1rem; }
   .search { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: 1rem; }
   .search input { flex: 1 1 14rem; width: auto; }
+  .packet { border-top: 3px solid #1d2430; padding-top: 1.5rem; margin-top: 2rem; }
   .choices { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 
   @media print {
     body { background: #fff; font-size: 12pt; }
     main { max-width: none; padding: 0; }
-    .banner, .actions { display: none; }
+    .banner, .actions, .menu, .no-print { display: none; }
+    /* Each applicant starts on a new page. */
+    .packet { border: 0; margin: 0; padding: 0; }
+    .packet + .packet { break-before: page; }
+    h2 { break-after: avoid; }
     dt { break-after: avoid; }
   }
 </style>

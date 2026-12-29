@@ -136,7 +136,7 @@ test('status moves: back, past a step, and every move that must be refused', () 
   const w = office();
   const moves = (id) => w.call('getApplication', id).record.moves.map((m) => m.id);
   assert.deepEqual(moves(IDS.draft), []);
-  assert.deepEqual(moves(IDS.memorial), []);
+  assert.deepEqual(moves(IDS.memorial), ['READY_FOR_REVIEW']);
   assert.deepEqual(moves(IDS.submitted), ['DRAFT', 'READY_FOR_REVIEW', 'IN_COMMITTEE']);
   assert.deepEqual(moves(IDS.held), ['DRAFT', 'SUBMITTED']);
   assert.deepEqual(moves(IDS.notEligible), ['DRAFT', 'SUBMITTED']);
