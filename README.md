@@ -131,6 +131,27 @@ Use the sample applicants. Their IDs look like `TABC-SAMPLE-0003`, and their ema
 
 To start over, run `clearSampleData`, then `loadSampleData`. Clearing removes sample applicants with their references, notes and history. It leaves everything else alone.
 
+## Milestone 4 checklist
+
+Before you start:
+
+1. In **both** projects, check that `PUBLIC_URL` and `STAFF_URL` are in Script Properties. The public project needs `STAFF_URL` for the hold email.
+2. Run `npm run push:public` and `npm run push:staff`.
+3. In the staff project's script editor, refresh the page, open `Reminders` and run `installTriggers`. Google asks for one new permission, so the code can create a daily timer. Do this **before** you deploy.
+4. Run `clearSampleData`, then `loadSampleData`. This resets the sample applicants, and gives one of them a reminder that is due. It also erases their notes and history.
+5. In **both** projects, choose **Deploy > Manage deployments > Edit > New version > Deploy**.
+
+Every email goes to `TEST_INBOX`. The subject shows who it was meant for. Follow the list in this order: 4.7 comes before 4.6 because it sends the link that 4.6 uses.
+
+- [ ] **4.1** Open `TABC-SAMPLE-0003` and press **Verify eligibility**. Two emails arrive, one for the counselor and one for the coach, with different links.
+- [ ] **4.2** Open the counselor link. It shows the student's name, applicant ID, graduation year and sport, and nothing from the application.
+- [ ] **4.3** Submit the counselor form with Yes to both questions, then submit the coach form. The record moves to Ready for Review.
+- [ ] **4.4** Verify `TABC-SAMPLE-0004`. Submit the counselor form with one No. The record stays In KISD References and shows the hold. An alert arrives for each active admin, with the applicant ID but no reason.
+- [ ] **4.5** On `TABC-SAMPLE-0004`, pick a different coach, type a reason and press **Change head coach**. The old coach link says "This link does not work". The new link opens.
+- [ ] **4.7** In the staff project's script editor, open `Reminders` and run `sendReminders` twice. The first run sends one reminder, for `TABC-SAMPLE-0007`. The second sends none.
+- [ ] **4.6** Open the link in that reminder and submit the counselor form with Yes to both questions. Then open `TABC-SAMPLE-0007` on the staff site, type a reason and press **Waive head coach form**. The record moves to Ready for Review, with the reason in History.
+- [ ] **4.8** Open a link you already submitted. It shows the answers, and nothing can be changed.
+
 ## When something goes wrong
 
 | What you see | What to do |
@@ -140,5 +161,7 @@ To start over, run `clearSampleData`, then `loadSampleData`. Clearing removes sa
 | Google's error page on the staff site, with more than one account signed in | Open a private window, sign in with only the club account, and paste the address |
 | "Applications are not open" in TEST | Check that every row in the Settings tab has a value, and that today is between the open and close dates |
 | "The staff site is not working right now" | Open **Executions** in the staff project to read the error. The usual cause is a missing `STAFF_URL` |
+| No hold email arrives | Check History for `EMAIL_FAILED`. The usual cause is a missing `STAFF_URL` in the **public** project |
+| "Applications are not open" after changing the coach questions | `COACH_QUESTIONS` in the Settings tab has a mistake. Each question needs a different `key`, a `label`, and a `type` of `RATING_1_TO_5` or `TEXT` |
 | "That did not work" on a staff page | Reload the page. If it happens again, check that your ADMIN row is still active, then look at **Executions** in the staff project |
 | "Anyone" is not offered as an access choice for the public site | The club's Google Workspace administrator needs to allow sharing outside the club |

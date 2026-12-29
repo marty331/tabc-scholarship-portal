@@ -85,7 +85,7 @@ export function loadProject(project, { properties = {}, active = '', effective =
       PUBLIC_URL: 'https://public.example/exec', STAFF_URL: 'https://staff.example/exec', ...properties,
     },
     active, effective, sheets: [new FakeSheet('Sheet1')], timeZone: 'America/New_York',
-    mail: [], mailError: null, errors: [], locked: false,
+    mail: [], mailError: null, triggers: [], errors: [], locked: false,
   };
   const book = {
     getUrl: () => 'https://sheet.example/edit',
@@ -119,6 +119,14 @@ export function loadProject(project, { properties = {}, active = '', effective =
       parseDate: parseCentral,
       formatDate: (date, _zone, format) => (format === 'yyyy-MM-dd HH:mm' ? central(date)
         : format === 'yyyy-MM-dd' ? central(date).slice(0, 10) : `deadline ${central(date)}`),
+    },
+    ScriptApp: {
+      getProjectTriggers: () => state.triggers.map((name) => ({ getHandlerFunction: () => name })),
+      newTrigger: (name) => {
+        const builder = { create: () => state.triggers.push(name) };
+        for (const step of ['timeBased', 'everyDays', 'atHour', 'inTimezone']) builder[step] = () => builder;
+        return builder;
+      },
     },
     MailApp: { sendEmail: (m) => { if (state.mailError) throw new Error(state.mailError); state.mail.push(m); } },
     HtmlService: {

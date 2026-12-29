@@ -61,6 +61,26 @@ The spec does not settle these. Each can be changed.
 | `SampleData.js` writes statuses directly | It is TEST only, and fills every status at once |
 | Resend on a record covers the application link and the confirmation | Reference requests arrive in Milestone 4 |
 
+### Milestone 4
+
+| Choice | Why |
+|---|---|
+| Changing or waiving a reference works only while In KISD References | The spec does not say. An admin can move the application back first |
+| A submitted form can be replaced, but not waived. Its answers stay in the Sheet | The spec waives only "a missing reference" |
+| Verifying again keeps submitted and waived forms, even if the coach or counselor was edited in between. Use Change to ask someone new | Status rule 6: "References already submitted are kept" |
+| Verifying again sends the same link to the same person, and a new link if the person or their email changed | Moving back to Submitted only pauses a link |
+| After `REFERENCES_CLOSE`, an unanswered link shows the plain "does not work" message. A submitted form can still be read | The spec says an expired link shows one plain message |
+| A paused or waived link says the form is not accepting answers right now | The spec's `loadReference` refuses only unknown and replaced links |
+| Every coach question is required. The final comment is optional. Written answers can be 1,500 characters | The spec marks only the comment as optional, and gives no limit |
+| The coach form says 1 is lowest and 5 is highest | The spec does not say which end is better. **Confirm with TABC** |
+| A hold stays until an admin clears it, even if a new counselor answers Yes | Status rule 3 |
+| While the full scholarship answer is Yes, finished references do not move the application on | Status rule 1 |
+| Reminders count calendar days in Central time, go out at about 8 a.m., and always leave at least one day between them | The spec does not give an hour |
+| A reminder that fails to send is not counted, and is tried on the next run | The person never received it |
+| The form does not save until Submit | The spec gives references no draft |
+| A mistake in `COACH_QUESTIONS`, such as a repeated key, counts as an unfilled setting | The coach form could not be shown. It also closes the public site, like any other blank setting |
+| The staff project asks for permission to manage timers | `installTriggers` needs it |
+
 ## Open items
 
 None of these stop the build. TEST uses the placeholder. Replace each one before LIVE opens.

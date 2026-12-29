@@ -6,14 +6,14 @@
     const id = app.dataset.applicantId;
     const top = el('div', {});       // Redrawn after every action.
     const historyBox = el('div', {});
+    const referencesBox = el('div', {}); // Also redrawn after every action.
     let record = null;
 
     function load() {
       staff.call('getApplication', [id], function (reply) {
         if (!reply.ok) return app.replaceChildren(staff.failed(reply.message, load));
         const notes = staff.notesBox(id, reply.record.notes, function (changed) { drawHistory(changed.history); });
-        const references = drawReferences(reply.record.references);
-        app.replaceChildren(top, el('h2', { textContent: 'References' }), references,
+        app.replaceChildren(top, el('h2', { textContent: 'References' }), referencesBox,
           el('h2', { textContent: 'Notes' }), notes, el('h2', { textContent: 'History' }), historyBox);
         show(reply.record);
       });
@@ -23,6 +23,8 @@
       record = next;
       drawTop(message);
       drawHistory(record.history);
+      referencesBox.replaceChildren.apply(referencesBox,
+        [drawReferenceActions(), drawReferences(record.references)].filter(Boolean));
       if (message) window.scrollTo(0, 0);
     }
 
@@ -71,7 +73,13 @@
       const message = el('div', {});
       const reason = el('textarea', { id: 'reason', rows: 2 });
       const box = el('div', { className: 'card' }, message);
-      if (record.moves.length || record.canMarkNotEligible) {
+      if (record.canVerify) {
+        box.append(el('div', { className: 'row' }, staff.button('Verify eligibility', function () {
+          act('verifyEligibility', [id], message);
+        }, true)), el('p', { className: 'note', textContent: 'Moves to In KISD References and emails the counselor and head coach. ' +
+          'References already answered are kept.' }));
+      }
+      if (record.moves.length || record.canMarkNotEligible || record.canClearHold) {
         box.append(labeled('reason', 'Reason (required, and kept in History)', reason));
       }
       if (record.moves.length) {
@@ -88,12 +96,42 @@
       }
       if (record.moveNote) box.append(el('p', { className: 'note', textContent: record.moveNote }));
       const row = el('div', { className: 'row' });
+      if (record.canClearHold) {
+        row.append(staff.button('Clear the hold', function () { act('clearHold', [id, reason.value], message); }));
+      }
       if (record.canMarkNotEligible) {
         row.append(staff.button('Mark Not eligible', function () { act('markNotEligible', [id, reason.value], message); }));
       }
       row.append(staff.button(record.resendKind === 'RESUME_LINK' ? 'Resend the application link' : 'Resend the confirmation',
         function () { act('resendEmail', [id, record.resendKind], message); }));
       box.append(row);
+      return box;
+    }
+
+    function drawReferenceActions() {
+      if (!record.referenceActions.length) return null;
+      const message = el('div', {});
+      const reason = el('textarea', { id: 'referenceReason', rows: 2 });
+      const box = el('div', { className: 'card' }, message,
+        labeled('referenceReason', 'Reason (required to change or waive, and kept in History)', reason));
+      record.referenceActions.forEach(function (action) {
+        const to = select('changeTo' + action.role, action.people, '');
+        const row = el('div', { className: 'row' }, staff.button('Change ' + action.label.toLowerCase(), function () {
+          act('changeReference', [id, action.role, to.value, reason.value], message);
+        }));
+        if (action.canWaive) {
+          row.append(staff.button('Waive ' + action.label.toLowerCase() + ' form', function () {
+            act('waiveReference', [id, action.role, reason.value], message);
+          }));
+        }
+        if (action.resendKind) {
+          row.append(staff.button('Resend to ' + action.label.toLowerCase(), function () {
+            act('resendEmail', [id, action.resendKind], message);
+          }));
+        }
+        box.append(labeled(to.id, 'Send the ' + action.label.toLowerCase() + ' form to someone else', to), row);
+      });
+      box.append(el('p', { className: 'note', textContent: 'Changing a reference emails a new link. The old link stops working.' }));
       return box;
     }
 

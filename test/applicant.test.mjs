@@ -217,7 +217,8 @@ test('2.11 the public project exposes only its own functions', () => {
       }
     }
   }
-  assert.deepEqual(found.sort(), ['doGet', 'loadApplication', 'saveDraft', 'startOrResume', 'submitApplication']);
+  assert.deepEqual(found.sort(), ['doGet', 'loadApplication', 'loadReference', 'saveDraft', 'startOrResume',
+    'submitApplication', 'submitReference']);
 });
 
 test('drafts refuse fields that are not on the form, and bad formats', () => {
